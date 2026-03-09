@@ -1,0 +1,2158 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:app/core/auth/auth_controller.dart';
+import 'package:app/core/constants/app_colors.dart';
+import 'package:app/core/constants/rwanda_locations.dart';
+import 'package:app/core/models/models.dart';
+import 'package:app/core/utils/photo_url.dart';
+import 'package:app/core/utils/print_helper.dart';
+import 'package:app/shared/widgets/hover_list_tile.dart';
+import 'package:app/shared/widgets/portal_data_table.dart';
+import 'package:app/shared/widgets/status_chip.dart';
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+// ─── Shell ────────────────────────────────────────────────────────────────────
+
+class StaffPortal extends StatefulWidget {
+  const StaffPortal({super.key});
+
+  @override
+  State<StaffPortal> createState() => _StaffPortalState();
+}
+
+class _StaffPortalState extends State<StaffPortal> {
+  int _selectedIndex = 0;
+
+  void goToIndex(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+
+    final destinations = <_NavItem>[
+      _NavItem(icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard, label: 'Dashboard', page: const _StaffDashboardPage()),
+      _NavItem(icon: Icons.list_alt_outlined, activeIcon: Icons.list_alt, label: 'Case List', page: const _StaffCaseListPage()),
+      _NavItem(icon: Icons.add_box_outlined, activeIcon: Icons.add_box, label: 'Create Case', page: const _CreateCasePage()),
+      _NavItem(icon: Icons.person_search_outlined, activeIcon: Icons.person_search, label: 'Registry Search', page: const _RegistrySearchPage()),
+      _NavItem(icon: Icons.person_add_outlined, activeIcon: Icons.person_add, label: 'Add Registry', page: const _AddRegistryPage()),
+      _NavItem(icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2, label: 'Inventory', page: const _InventorySummaryPage()),
+      _NavItem(icon: Icons.account_circle_outlined, activeIcon: Icons.account_circle, label: 'Profile', page: const _ProfilePage()),
+    ];
+
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isNarrow = screenWidth < 700;
+    final showUserInfo = screenWidth >= 980;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF0F6FA),
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        elevation: 0,
+        toolbarHeight: 72,
+        titleSpacing: 16,
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.find_in_page, color: AppColors.accent, size: 26),
+          const SizedBox(width: 10),
+          const Flexible(child: Text('Staff Portal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18), overflow: TextOverflow.ellipsis)),
+        ]),
+        actions: [
+          if (!isNarrow && showUserInfo)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(auth.user?.fullName ?? '–', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text(auth.user?.district ?? '–', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                ],
+              ),
+            ),
+          const SizedBox(width: 8),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await auth.logout();
+                if (context.mounted) context.go('/login');
+              },
+              icon: const Icon(Icons.logout, size: 16, color: Colors.white),
+              label: const Text('Logout', style: TextStyle(color: Colors.white, fontSize: 13)),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Colors.white54),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: isNarrow
+          ? _buildBottomNavLayout(destinations, auth)
+          : _buildSideNavLayout(destinations, auth),
+      bottomNavigationBar: isNarrow
+          ? NavigationBar(
+              selectedIndex: _selectedIndex > destinations.length - 1 ? 0 : _selectedIndex,
+              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+              destinations: destinations.map((d) => NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.activeIcon, color: AppColors.primary), label: d.label)).toList(),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildSideNavLayout(List<_NavItem> destinations, AuthController auth) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 220,
+          height: double.infinity,
+          color: Colors.white,
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                color: AppColors.lightBlueFill,
+                child: Row(children: [
+                  CircleAvatar(backgroundColor: AppColors.primary, child: Text(auth.user?.fullName.substring(0, 1).toUpperCase() ?? '?', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(auth.user?.fullName ?? '–', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textPrimary), overflow: TextOverflow.ellipsis),
+                    Text(auth.user?.district ?? '–', style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                  ])),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                  itemCount: destinations.length,
+                  itemBuilder: (_, i) {
+                    final d = destinations[i];
+                    final isSelected = _selectedIndex == i;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: ListTile(
+                        selected: isSelected,
+                        selectedTileColor: AppColors.lightBlueFill,
+                        selectedColor: AppColors.primary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        leading: Icon(isSelected ? d.activeIcon : d.icon, size: 20),
+                        title: Text(d.label, style: TextStyle(fontSize: 14, fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal)),
+                        onTap: () => setState(() => _selectedIndex = i),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                        minLeadingWidth: 20,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: destinations[_selectedIndex > destinations.length - 1 ? 0 : _selectedIndex].page,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomNavLayout(List<_NavItem> destinations, AuthController auth) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: destinations[_selectedIndex > destinations.length - 1 ? 0 : _selectedIndex].page,
+    );
+  }
+}
+
+class _NavItem {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final Widget page;
+  const _NavItem({required this.icon, required this.activeIcon, required this.label, required this.page});
+}
+
+const List<String> _kSensitiveItemTypes = [
+  'NATIONAL_ID',
+  'PASSPORT',
+  'DRIVING_LICENCE',
+  'BANK_CARD',
+  'STUDENT_CARD',
+];
+
+const List<String> _kGeneralItemTypes = [
+  'WALLET',
+  'BAG',
+  'PHONE',
+  'KEYS',
+  'GLASSES',
+  'OTHER',
+];
+
+String _formatEnumLabel(String value) {
+  return value
+      .toLowerCase()
+      .split('_')
+      .map((part) => part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1)}')
+      .join(' ');
+}
+
+double _staffViewportTableHeight(
+  BoxConstraints constraints, {
+  required double reservedHeight,
+  double minHeight = 220,
+  double maxHeight = 560,
+}) {
+  final availableHeight = constraints.maxHeight.isFinite
+      ? constraints.maxHeight - reservedHeight
+      : maxHeight;
+  return availableHeight.clamp(minHeight, maxHeight).toDouble();
+}
+
+bool _staffUseCompactScroll(BoxConstraints constraints) {
+  return constraints.maxHeight < 620 || constraints.maxWidth < 760;
+}
+
+// ─── Shared themed card ───────────────────────────────────────────────────────
+
+Widget _staffCard({
+  required String title,
+  required Widget child,
+  Widget? action,
+  bool centerTitle = false,
+}) {
+  return Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      boxShadow: [BoxShadow(color: Colors.black.withAlpha(5), blurRadius: 6, offset: const Offset(0, 2))],
+    ),
+    padding: const EdgeInsets.all(20),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final headerAction = action;
+        final stackHeader = headerAction != null && constraints.maxWidth < 760;
+
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (!stackHeader)
+            Row(children: [
+              Expanded(
+                child: Text(
+                  title,
+                  textAlign: centerTitle ? TextAlign.center : TextAlign.start,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                ),
+              ),
+              if (headerAction != null) headerAction,
+            ]),
+          if (stackHeader && headerAction != null) ...[
+            Align(
+              alignment: centerTitle ? Alignment.center : Alignment.centerLeft,
+              child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+            ),
+            const SizedBox(height: 10),
+            headerAction,
+          ],
+          const SizedBox(height: 14),
+          child,
+        ]);
+      },
+    ),
+  );
+}
+
+Widget _centeredPane(Widget child, {double maxWidth = 900}) {
+  return Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
+InputDecoration _staffInputDecoration(String label, {String? helperText}) {
+  return InputDecoration(
+    labelText: label,
+    helperText: helperText,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+  );
+}
+
+String _formatDateValue(dynamic value) {
+  final raw = value?.toString();
+  if (raw == null || raw.isEmpty) {
+    return '-';
+  }
+
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) {
+    return raw;
+  }
+  return DateFormat('yyyy-MM-dd').format(parsed);
+}
+
+String _formatDateTimeValue(dynamic value) {
+  final raw = value?.toString();
+  if (raw == null || raw.isEmpty) {
+    return '-';
+  }
+
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) {
+    return raw;
+  }
+  return DateFormat('yyyy-MM-dd HH:mm').format(parsed.toLocal());
+}
+
+String _staffPhotoUrl(BuildContext context, String? rawPath) {
+  final baseUrl = context.read<AuthController>().apiService.client.options.baseUrl;
+  return resolvePhotoUrl(baseUrl, rawPath);
+}
+
+Widget _staffCasePhotoPreview(BuildContext context, String? rawPath, {double height = 180}) {
+  final url = _staffPhotoUrl(context, rawPath);
+  if (url.isEmpty) {
+    return const SizedBox.shrink();
+  }
+
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: Image.network(
+      url,
+      height: height,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    ),
+  );
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+
+class _StaffDashboardPage extends StatefulWidget {
+  const _StaffDashboardPage();
+  @override
+  State<_StaffDashboardPage> createState() => _StaffDashboardPageState();
+}
+
+class _StaffDashboardPageState extends State<_StaffDashboardPage> {
+  bool _loading = true;
+  int _todayNew = 0;
+  int _unmatched = 0;
+  int _pendingClaims = 0;
+  int _resolvedThisWeek = 0;
+  List<Map<String, dynamic>> _recentCases = const [];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = context.read<AuthController>().apiService.client;
+    try {
+      final response = await api.get<Map<String, dynamic>>('/cases', queryParameters: {'pageSize': 500});
+      final data = (response.data?['data'] as List<dynamic>? ?? const []);
+      final now = DateTime.now();
+      final startOfToday = DateTime(now.year, now.month, now.day);
+      final startOfWeek = startOfToday.subtract(Duration(days: now.weekday - 1));
+
+      _todayNew = data.where((entry) {
+        final createdAt = DateTime.tryParse('${entry['created_at'] ?? ''}');
+        return createdAt != null && !createdAt.isBefore(startOfToday);
+      }).length;
+      _unmatched = data.where((e) => (e['status'] as String?) == 'UNMATCHED').length;
+      _pendingClaims = data.where((e) {
+        final s = e['status'] as String?;
+        return s == 'CLAIM_SUBMITTED' || s == 'VERIFIED';
+      }).length;
+      _resolvedThisWeek = data.where((entry) {
+        final createdAt = DateTime.tryParse('${entry['updated_at'] ?? entry['created_at'] ?? ''}');
+        return entry['status'] == 'RESOLVED' &&
+            createdAt != null &&
+            !createdAt.isBefore(startOfWeek);
+      }).length;
+      _recentCases = data.take(5).map((entry) => entry as Map<String, dynamic>).toList();
+    } on DioException catch (_) {}
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final portal = context.findAncestorStateOfType<_StaffPortalState>();
+
+    return ListView(children: [
+      const Text("Today's Snapshot", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primary)),
+      const SizedBox(height: 16),
+      Wrap(spacing: 16, runSpacing: 16, children: [
+        _metricCard("Today's New Cases", _todayNew.toString(), Icons.today),
+        _metricCard('Unmatched Items', _unmatched.toString(), Icons.link_off),
+        _metricCard('Pending Claims', _pendingClaims.toString(), Icons.pending_actions),
+        _metricCard('Resolved This Week', _resolvedThisWeek.toString(), Icons.check_circle_outline),
+      ]),
+      const SizedBox(height: 20),
+      _staffCard(
+        title: 'Quick Actions',
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            ElevatedButton.icon(
+              onPressed: () => portal?.goToIndex(2),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+              icon: const Icon(Icons.add_box_outlined),
+              label: const Text('Create New Case'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => portal?.goToIndex(3),
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.primary),
+              icon: const Icon(Icons.person_search_outlined),
+              label: const Text('Search Registry'),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      _staffCard(
+        title: 'Recent Activity',
+        action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+        child: _recentCases.isEmpty
+            ? Text('No recent activity.', style: TextStyle(color: Colors.grey[600]))
+            : Column(
+                children: _recentCases.map((entry) {
+                  return HoverListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.inventory_2_outlined, color: AppColors.primary, size: 18),
+                    title: Text('${entry['reference_code'] ?? '-'} • ${entry['title'] ?? '-'}', style: const TextStyle(fontSize: 13)),
+                    subtitle: Text(
+                      '${_formatEnumLabel('${entry['item_type'] ?? ''}')} • ${entry['sector'] ?? '-'}',
+                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                    ),
+                    trailing: StatusChip(status: '${entry['status'] ?? '-'}'),
+                  );
+                }).toList(),
+              ),
+      ),
+    ]);
+  }
+
+  Widget _metricCard(String title, String value, IconData icon) {
+    return Container(
+      width: 220,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.lightBlueFill, width: 2),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(5), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, color: AppColors.primary, size: 24),
+        ),
+        const SizedBox(height: 16),
+        Text(value, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+        const SizedBox(height: 4),
+        Text(title, style: TextStyle(fontSize: 13, color: Colors.grey[600], fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+// ─── Case List ────────────────────────────────────────────────────────────────
+
+class _StaffCaseListPage extends StatefulWidget {
+  const _StaffCaseListPage();
+  @override
+  State<_StaffCaseListPage> createState() => _StaffCaseListPageState();
+}
+
+class _StaffCaseListPageState extends State<_StaffCaseListPage> {
+  bool _loading = true;
+  String _caseMode = 'FOUND';
+  List<FoundCase> _cases = const [];
+  List<Map<String, dynamic>> _lostCases = const [];
+  String? _status;
+  String? _itemType;
+  final _searchCtrl = TextEditingController();
+  Timer? _refreshTimer;
+  static const double _controlHeight = 48;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) {
+        _load(silent: true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _loading = true);
+    }
+    final api = context.read<AuthController>().apiService.client;
+    final query = _searchCtrl.text.trim().toLowerCase();
+
+    if (_caseMode == 'FOUND') {
+      final res = await api.get<Map<String, dynamic>>('/cases', queryParameters: {
+        'pageSize': 300,
+        if (_status != null && _status!.isNotEmpty) 'status': _status,
+        if (_itemType != null && _itemType!.isNotEmpty) 'item_type': _itemType,
+      });
+      setState(() {
+        final rows = ((res.data?['data'] as List?) ?? [])
+            .map((e) => FoundCase.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _cases = query.isEmpty
+            ? rows
+            : rows.where((entry) {
+                return entry.referenceCode.toLowerCase().contains(query) ||
+                    entry.title.toLowerCase().contains(query) ||
+                    (entry.documentNumber?.toLowerCase().contains(query) ?? false);
+              }).toList();
+        _loading = false;
+      });
+      return;
+    }
+
+    final res = await api.get<Map<String, dynamic>>('/lost-cases', queryParameters: {
+      'pageSize': 300,
+      if (_status != null && _status!.isNotEmpty) 'status': _status,
+      if (_itemType != null && _itemType!.isNotEmpty) 'item_type': _itemType,
+    });
+    setState(() {
+      final rows = ((res.data?['data'] as List?) ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
+      _lostCases = query.isEmpty
+          ? rows
+          : rows.where((entry) {
+              return '${entry['reference_code'] ?? ''}'.toLowerCase().contains(query) ||
+                  '${entry['title'] ?? ''}'.toLowerCase().contains(query) ||
+                  '${entry['document_number'] ?? ''}'.toLowerCase().contains(query) ||
+                  '${entry['reporter_name'] ?? ''}'.toLowerCase().contains(query);
+            }).toList();
+      _loading = false;
+    });
+  }
+
+  Future<void> _showCaseDetails(int caseId) async {
+    final api = context.read<AuthController>().apiService.client;
+    final response = await api.get<Map<String, dynamic>>('/cases/$caseId');
+    final data = response.data ?? {};
+    final notifications = (data['notifications'] as List<dynamic>? ?? const []);
+    final claims = (data['claims'] as List<dynamic>? ?? const []);
+    final matchedName = data['matched_full_name']?.toString();
+    final matchedPhone = data['matched_phone']?.toString();
+    final matchedEmail = data['matched_email']?.toString();
+    final status = '${data['status'] ?? '-'}';
+    final hasMatchedContact = (matchedPhone != null && matchedPhone.trim().isNotEmpty) || (matchedEmail != null && matchedEmail.trim().isNotEmpty);
+    final canNotify = matchedName != null && hasMatchedContact && !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
+    final canVerify = const {'MATCHED', 'NOTIFIED', 'CLAIM_SUBMITTED'}.contains(status);
+    final canResolve = const {'READY_FOR_PICKUP', 'VERIFIED', 'NOTIFIED'}.contains(status);
+    final canRevert = const {'RESOLVED', 'READY_FOR_PICKUP', 'VERIFIED', 'NOTIFIED', 'CLAIM_SUBMITTED', 'ESCALATED'}.contains(status);
+    final canEscalate = !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        final screenWidth = MediaQuery.of(context).size.width;
+        final screenHeight = MediaQuery.of(context).size.height;
+        final dialogWidth = screenWidth < 900 ? screenWidth - 24 : 860.0;
+        final dialogHeight = screenHeight < 820 ? screenHeight * 0.82 : 680.0;
+        final isStacked = dialogWidth < 760;
+
+        final detailsPane = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(child: Text('Case ${data['reference_code']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+              StatusChip(status: status),
+            ]),
+            const Divider(height: 24),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
+                    _staffCasePhotoPreview(context, data['photo_path']?.toString()),
+                    const SizedBox(height: 16),
+                  ],
+                  _detailRow('Title', '${data['title'] ?? '-'}'),
+                  _detailRow('Type', _formatEnumLabel('${data['item_type'] ?? '-'}')),
+                  _detailRow('Location', '${data['district'] ?? '-'} / ${data['sector'] ?? '-'}'),
+                  _detailRow('Submitted', _formatDateTimeValue(data['created_at'])),
+                  _detailRow('Found Date', _formatDateValue(data['found_date'])),
+                  _detailRow('Pickup', '${data['pickup_point_name'] ?? '-'}'),
+                  if ((data['matched_lost_reference']?.toString().isNotEmpty ?? false))
+                    _detailRow('Matched Lost Report', '${data['matched_lost_reference']}'),
+                  if (matchedName != null) ...[
+                    const SizedBox(height: 16),
+                    const Text('Matched Person', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                    const SizedBox(height: 8),
+                    _detailRow('Name', matchedName),
+                    if (matchedPhone != null) _detailRow('Phone', matchedPhone),
+                    if (matchedEmail != null && matchedEmail.isNotEmpty) _detailRow('Email', matchedEmail),
+                    if (data['document_number'] != null) _detailRow('Document', '${data['document_number']}'),
+                  ],
+                  if (claims.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('Latest Claim', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                    const SizedBox(height: 8),
+                    ..._buildClaimDetails(claims.first as Map<String, dynamic>),
+                  ],
+                  const SizedBox(height: 16),
+                  const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  const SizedBox(height: 8),
+                  if (notifications.isEmpty)
+                    Text('No notifications yet.', style: TextStyle(color: Colors.grey[600], fontSize: 13))
+                  else
+                    ...notifications.map((item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Icon(Icons.notifications_outlined, size: 16),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${item['recipient']} (${item['channel']})\n${item['sent_at'] ?? '-'}',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                        Text(item['status'] as String? ?? '-', style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.w600)),
+                      ]),
+                    )),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
+          ],
+        );
+
+        final actionsPane = SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => _printCaseDetails(data),
+                icon: const Icon(Icons.print_outlined, size: 16),
+                label: const Text('Print'),
+              ),
+              const SizedBox(height: 10),
+              _actionBtn('Notify', Icons.notification_add, canNotify ? () => _runCaseAction(
+                action: () => api.post('/cases/$caseId/notify'),
+                successMessage: 'Notification sent.',
+              ) : null),
+              const SizedBox(height: 10),
+              _actionBtn('Verify', Icons.verified, canVerify ? () => _runCaseAction(
+                action: () => api.post('/cases/$caseId/verify', data: {'method': 'MANUAL'}),
+                successMessage: 'Case verified.',
+              ) : null),
+              const SizedBox(height: 10),
+              _actionBtn('Resolve', Icons.check_circle, canResolve ? () => _runCaseAction(
+                action: () => api.post('/cases/$caseId/resolve', data: {'notes': 'Released by staff'}),
+                successMessage: 'Case resolved.',
+              ) : null),
+              const SizedBox(height: 10),
+              _actionBtn('Revert', Icons.undo, canRevert ? () => _runCaseAction(
+                action: () => api.post('/cases/$caseId/revert', data: {'reason': 'Manual revert from staff portal'}),
+                successMessage: 'Case reverted.',
+              ) : null),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: canEscalate
+                    ? () => _runCaseAction(
+                          action: () => api.post('/cases/$caseId/escalate', data: {'reason': 'Manual escalation'}),
+                          successMessage: 'Case escalated.',
+                        )
+                    : null,
+                icon: const Icon(Icons.warning_amber, size: 16, color: Colors.orange),
+                label: const Text('Escalate', style: TextStyle(color: Colors.orange)),
+              ),
+            ],
+          ),
+        );
+
+        return Dialog(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: SizedBox(
+            width: dialogWidth,
+            height: dialogHeight,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: isStacked
+                  ? Column(
+                      children: [
+                        Expanded(child: detailsPane),
+                        const Divider(height: 24),
+                        SizedBox(height: 220, child: actionsPane),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 3, child: detailsPane),
+                        const VerticalDivider(width: 24),
+                        SizedBox(width: 220, child: actionsPane),
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+    _load();
+  }
+
+  Future<void> _showLostCaseDetails(int caseId) async {
+    final api = context.read<AuthController>().apiService.client;
+    final response = await api.get<Map<String, dynamic>>('/lost-cases/$caseId');
+    final data = response.data ?? {};
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        final screenWidth = MediaQuery.of(context).size.width;
+        final dialogWidth = screenWidth < 760 ? screenWidth - 24 : 640.0;
+
+        return Dialog(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: SizedBox(
+            width: dialogWidth,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Lost Report ${data['reference_code'] ?? '-'}',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      StatusChip(status: '${data['status'] ?? 'OPEN'}'),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  _detailRow('Title', '${data['title'] ?? '-'}'),
+                  _detailRow('Type', _formatEnumLabel('${data['item_type'] ?? '-'}')),
+                  _detailRow('Category', _formatEnumLabel('${data['category'] ?? '-'}')),
+                  _detailRow('Document', '${data['document_number'] ?? '-'}'),
+                  _detailRow('Location', '${data['district'] ?? '-'} / ${data['sector'] ?? '-'}'),
+                  _detailRow('Lost Date', _formatDateValue(data['lost_date'])),
+                  _detailRow('Reported By', '${data['reporter_name'] ?? '-'}'),
+                  _detailRow('Phone', '${data['reporter_phone'] ?? '-'}'),
+                  _detailRow('Email', '${data['reporter_email'] ?? '-'}'),
+                  _detailRow('Matched Found Case', '${data['matched_found_reference'] ?? '-'}'),
+                  if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
+                    const SizedBox(height: 14),
+                    _staffCasePhotoPreview(context, data['photo_path']?.toString()),
+                  ],
+                  if ((data['description']?.toString().isNotEmpty ?? false)) ...[
+                    const SizedBox(height: 14),
+                    const Text('Description', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                    const SizedBox(height: 8),
+                    Text('${data['description']}', style: const TextStyle(fontSize: 13)),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    _load(silent: true);
+  }
+
+  Future<void> _runCaseAction({
+    required Future<Response<dynamic>> Function() action,
+    required String successMessage,
+  }) async {
+    try {
+      await action();
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Action failed')
+          : 'Action failed';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _printCaseDetails(Map<String, dynamic> data) async {
+    final claims = (data['claims'] as List<dynamic>? ?? const []).map((entry) => entry as Map<String, dynamic>).toList();
+    final latestClaim = claims.isNotEmpty ? claims.first : null;
+    Map<String, dynamic> latestProof = const {};
+    if (latestClaim?['proof_answers'] is String && (latestClaim?['proof_answers'] as String).isNotEmpty) {
+      try {
+        final decoded = jsonDecode(latestClaim?['proof_answers'] as String);
+        if (decoded is Map<String, dynamic>) {
+          latestProof = decoded;
+        }
+      } catch (_) {}
+    } else if (latestClaim?['proof_answers'] is Map<String, dynamic>) {
+      latestProof = latestClaim?['proof_answers'] as Map<String, dynamic>;
+    }
+    final proofSummary = latestProof.isEmpty
+        ? '-'
+        : latestProof.entries.map((entry) => '${_formatEnumLabel(entry.key)}: ${entry.value}').join('\n');
+    final notifications = (data['notifications'] as List<dynamic>? ?? const []).map((entry) => entry as Map<String, dynamic>).toList();
+
+    final printed = await printDetails(
+      title: 'Case ${data['reference_code'] ?? '-'}',
+      sections: [
+        PrintSection(
+          title: 'Item Details',
+          fields: [
+            MapEntry('Reference', '${data['reference_code'] ?? '-'}'),
+            MapEntry('Item Name', '${data['title'] ?? '-'}'),
+            MapEntry('Category', _formatEnumLabel('${data['category'] ?? '-'}')),
+            MapEntry('Item Type', _formatEnumLabel('${data['item_type'] ?? '-'}')),
+            MapEntry('Status', '${data['status'] ?? '-'}'),
+            MapEntry('District', '${data['district'] ?? '-'}'),
+            MapEntry('Sector', '${data['sector'] ?? '-'}'),
+            MapEntry('Submitted At', _formatDateTimeValue(data['created_at'])),
+            MapEntry('Found Date', _formatDateValue(data['found_date'])),
+            MapEntry('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
+            MapEntry('Matched Lost Report', '${data['matched_lost_reference'] ?? '-'}'),
+            MapEntry('Matched Person', '${data['matched_full_name'] ?? '-'}'),
+            MapEntry('Matched Phone', '${data['matched_phone'] ?? '-'}'),
+            MapEntry('Matched Email', '${data['matched_email'] ?? '-'}'),
+          ],
+        ),
+        PrintSection(
+          title: 'Claimant Details',
+          fields: [
+            MapEntry('Claimant Name', '${latestClaim?['claimer_name'] ?? '-'}'),
+            MapEntry('Claim Phone', '${latestClaim?['claimer_phone'] ?? '-'}'),
+            MapEntry('Claim Status', '${latestClaim?['status'] ?? '-'}'),
+            MapEntry('OTP Verified', latestClaim?['otp_verified'] == true ? 'Yes' : 'No'),
+            MapEntry('Ownership Proof', proofSummary),
+          ],
+        ),
+        PrintSection(
+          title: 'Resolution Details',
+          fields: [
+            MapEntry('Resolved To', '${latestClaim?['claimer_name'] ?? data['matched_full_name'] ?? '-'}'),
+            MapEntry('Resolved At', _formatDateTimeValue(data['resolved_at'])),
+            MapEntry('Resolved By', '${data['resolved_by_name'] ?? '-'}'),
+            MapEntry('Final Status', '${data['status'] ?? '-'}'),
+          ],
+        ),
+        PrintSection(
+          title: 'Notification History',
+          fields: notifications.isEmpty
+              ? [const MapEntry('Notifications', 'No notifications yet.')]
+              : notifications.asMap().entries.map((entry) {
+                  final idx = entry.key + 1;
+                  final row = entry.value;
+                  return MapEntry(
+                    'Notification $idx',
+                    '${row['recipient'] ?? '-'} | ${row['channel'] ?? '-'} | ${_formatDateTimeValue(row['sent_at'])} | ${row['status'] ?? '-'}',
+                  );
+                }).toList(),
+        ),
+      ],
+    );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(printed ? 'Print dialog opened.' : 'Printing is only available in the web browser view.')),
+    );
+  }
+
+  List<Widget> _buildClaimDetails(Map<String, dynamic> claim) {
+    Map<String, dynamic> proofAnswers = const {};
+    final proofRaw = claim['proof_answers'];
+    if (proofRaw is String && proofRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(proofRaw);
+        if (decoded is Map<String, dynamic>) {
+          proofAnswers = decoded;
+        }
+      } catch (_) {}
+    } else if (proofRaw is Map<String, dynamic>) {
+      proofAnswers = proofRaw;
+    }
+
+    final widgets = <Widget>[
+      _detailRow('Claimant', '${claim['claimer_name'] ?? '-'}'),
+      _detailRow('Phone', '${claim['claimer_phone'] ?? '-'}'),
+      _detailRow('OTP', claim['otp_verified'] == true ? 'Verified' : 'Pending'),
+      _detailRow('Status', '${claim['status'] ?? '-'}'),
+    ];
+
+    if (proofAnswers.isNotEmpty) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: proofAnswers.entries.map((entry) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${_formatEnumLabel(entry.key)}: ${entry.value}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      );
+    }
+
+    return widgets;
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 80, child: Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13))),
+        Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+      ]),
+    );
+  }
+
+  Widget _actionBtn(String label, IconData icon, VoidCallback? onTap) {
+    return ElevatedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 16, color: Colors.white),
+      label: Text(label, style: const TextStyle(color: Colors.white)),
+      style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _staffUseCompactScroll(constraints);
+        final tableHeight = compact ? 320.0 : _staffViewportTableHeight(constraints, reservedHeight: 190);
+        final content = Column(
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment<String>(value: 'FOUND', icon: Icon(Icons.inventory_2_outlined), label: Text('Found Cases')),
+                  ButtonSegment<String>(value: 'LOST', icon: Icon(Icons.report_problem_outlined), label: Text('Lost Reports')),
+                ],
+                selected: {_caseMode},
+                onSelectionChanged: (selection) {
+                  setState(() {
+                    _caseMode = selection.first;
+                    _status = null;
+                    _itemType = null;
+                  });
+                  _load();
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: 220,
+                  height: _controlHeight,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: _staffInputDecoration(_caseMode == 'FOUND' ? 'Search by reference or title' : 'Search by reference, title, or reporter'),
+                    onSubmitted: (_) => _load(),
+                  ),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: _controlHeight,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _status ?? '',
+                    decoration: _staffInputDecoration('Status'),
+                    items: (_caseMode == 'FOUND'
+                            ? const [
+                                DropdownMenuItem(value: '', child: Text('All statuses', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'UNMATCHED', child: Text('Unmatched', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'MATCHED', child: Text('Matched', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'NOTIFIED', child: Text('Notified', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'CLAIM_SUBMITTED', child: Text('Claim Submitted', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'ESCALATED', child: Text('Escalated', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'READY_FOR_PICKUP', child: Text('Ready for Pickup', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'RESOLVED', child: Text('Resolved', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                              ]
+                            : const [
+                                DropdownMenuItem(value: '', child: Text('All statuses', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'OPEN', child: Text('Open', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'MATCHED', child: Text('Matched', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'NOTIFIED', child: Text('Notified', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'RESOLVED', child: Text('Resolved', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'ARCHIVED', child: Text('Archived', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                              ])
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() => _status = (v == null || v.isEmpty) ? null : v);
+                      _load();
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 190,
+                  height: _controlHeight,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _itemType ?? '',
+                    decoration: _staffInputDecoration('Item Type'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('All item types', style: TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                      ...[..._kSensitiveItemTypes, ..._kGeneralItemTypes].map(
+                        (value) => DropdownMenuItem(
+                          value: value,
+                          child: Text(_formatEnumLabel(value), style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _itemType = (v == null || v.isEmpty) ? null : v);
+                      _load();
+                    },
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.search),
+                  label: const Text('Apply'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(132, _controlHeight),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: tableHeight,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _caseMode == 'FOUND'
+                      ? PortalDataTable(
+                          minWidth: 980,
+                          emptyLabel: 'No cases match the current filters.',
+                          columns: const [
+                            PortalTableColumn(label: 'Reference'),
+                            PortalTableColumn(label: 'Title'),
+                            PortalTableColumn(label: 'Item Type'),
+                            PortalTableColumn(label: 'District'),
+                            PortalTableColumn(label: 'Sector'),
+                            PortalTableColumn(label: 'Status'),
+                          ],
+                          rows: _cases.map((item) {
+                            return PortalTableRow(
+                              onTap: () => _showCaseDetails(item.id),
+                              cells: [
+                                Text(item.referenceCode),
+                                Text(item.title, overflow: TextOverflow.ellipsis),
+                                Text(_formatEnumLabel(item.itemType)),
+                                Text(item.district),
+                                Text(item.sector),
+                                StatusChip(status: item.status),
+                              ],
+                            );
+                          }).toList(),
+                        )
+                      : PortalDataTable(
+                          minWidth: 1040,
+                          emptyLabel: 'No lost reports match the current filters.',
+                          columns: const [
+                            PortalTableColumn(label: 'Reference'),
+                            PortalTableColumn(label: 'Title'),
+                            PortalTableColumn(label: 'Item Type'),
+                            PortalTableColumn(label: 'District'),
+                            PortalTableColumn(label: 'Reporter'),
+                            PortalTableColumn(label: 'Matched Found Case'),
+                            PortalTableColumn(label: 'Status'),
+                          ],
+                          rows: _lostCases.map((item) {
+                            return PortalTableRow(
+                              onTap: () => _showLostCaseDetails((item['id'] as num).toInt()),
+                              cells: [
+                                Text('${item['reference_code'] ?? '-'}'),
+                                Text('${item['title'] ?? '-'}', overflow: TextOverflow.ellipsis),
+                                Text(_formatEnumLabel('${item['item_type'] ?? '-'}')),
+                                Text('${item['district'] ?? '-'}'),
+                                Text('${item['reporter_name'] ?? '-'}', overflow: TextOverflow.ellipsis),
+                                Text('${item['matched_found_reference'] ?? '-'}'),
+                                StatusChip(status: '${item['status'] ?? 'OPEN'}'),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+            ),
+          ],
+        );
+        return _staffCard(
+          title: 'Cases',
+          child: compact ? SingleChildScrollView(child: content) : content,
+        );
+      },
+    );
+  }
+}
+
+// ─── Create Case ──────────────────────────────────────────────────────────────
+
+class _CreateCasePage extends StatefulWidget {
+  const _CreateCasePage();
+  @override
+  State<_CreateCasePage> createState() => _CreateCasePageState();
+}
+
+class _CreateCasePageState extends State<_CreateCasePage> {
+  final _formKey = GlobalKey<FormState>();
+  final _scrollController = ScrollController();
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  final _documentNumber = TextEditingController();
+  final _pickup = TextEditingController(text: 'District Service Desk');
+  final _reporterName = TextEditingController();
+  final _reporterPhone = TextEditingController();
+  final _reporterEmail = TextEditingController();
+
+  String _recordMode = 'FOUND';
+  String _category = 'SENSITIVE_DOCUMENT';
+  String _itemType = 'NATIONAL_ID';
+  String _district = 'Gasabo';
+  String _sector = 'Kimironko';
+  DateTime _foundDate = DateTime.now();
+  DateTime _lostDate = DateTime.now();
+  bool _busy = false;
+  String? _lastCreatedReference;
+  Uint8List? _photoBytes;
+  String? _photoName;
+
+  @override
+  void dispose() { _scrollController.dispose(); _title.dispose(); _description.dispose(); _documentNumber.dispose(); _pickup.dispose(); _reporterName.dispose(); _reporterPhone.dispose(); _reporterEmail.dispose(); super.dispose(); }
+  bool get _isSensitive => _category == 'SENSITIVE_DOCUMENT';
+  bool get _isFoundMode => _recordMode == 'FOUND';
+  List<String> get _itemTypeOptions => _isSensitive ? _kSensitiveItemTypes : _kGeneralItemTypes;
+  List<String> get _sectorOptions => kRwandaDistricts[_district] ?? const [];
+
+  void _syncCategoryFromItemType(String itemType) {
+    if (_kSensitiveItemTypes.contains(itemType)) {
+      _category = 'SENSITIVE_DOCUMENT';
+    } else {
+      _category = 'GENERAL_ITEM';
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        allowMultiple: false,
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) {
+        return;
+      }
+
+      final picked = result.files.single;
+      final bytes = picked.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Selected file could not be read');
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _photoBytes = bytes;
+        _photoName = picked.name;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Image selection is not available yet. Fully restart the app after dependency changes, then try again.')),
+      );
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _busy = true);
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (_isFoundMode) {
+        final response = await api.post<Map<String, dynamic>>('/cases', data: {
+          'category': _category,
+          'item_type': _itemType,
+          'document_number': _isSensitive ? _documentNumber.text.trim() : null,
+          'title': _title.text.trim(),
+          'description': _description.text.trim(),
+          'district': _district,
+          'sector': _sector,
+          'pickup_point_name': _pickup.text.trim(),
+          'found_date': DateFormat('yyyy-MM-dd').format(_foundDate),
+        });
+        if (!mounted) return;
+        final createdCase = response.data?['case'] as Map<String, dynamic>?;
+        final caseId = createdCase?['id'];
+        if (_photoBytes != null && caseId is num) {
+          await api.post(
+            '/cases/${caseId.toInt()}/photo',
+            data: FormData.fromMap({
+              'photo': MultipartFile.fromBytes(
+                _photoBytes!,
+                filename: _photoName ?? 'item-photo.jpg',
+              ),
+            }),
+          );
+        }
+        setState(() => _lastCreatedReference = createdCase?['reference_code']?.toString());
+        final reference = createdCase?['reference_code']?.toString() ?? 'new case';
+        messenger.showSnackBar(
+          SnackBar(content: Text('$reference created. Background matching has been queued.')),
+        );
+      } else {
+        final response = await api.post<Map<String, dynamic>>('/lost-cases', data: {
+          'category': _category,
+          'item_type': _itemType,
+          'document_number': _isSensitive ? _documentNumber.text.trim() : null,
+          'title': _title.text.trim(),
+          'description': _description.text.trim(),
+          'district': _district,
+          'sector': _sector,
+          'lost_date': DateFormat('yyyy-MM-dd').format(_lostDate),
+          'reporter_name': _reporterName.text.trim(),
+          'reporter_phone': _reporterPhone.text.trim(),
+          'reporter_email': _reporterEmail.text.trim().isEmpty ? null : _reporterEmail.text.trim(),
+        });
+        if (!mounted) return;
+        final createdCase = response.data?['case'] as Map<String, dynamic>?;
+        final lostCaseId = createdCase?['id'];
+        if (_photoBytes != null && lostCaseId is num) {
+          await api.post(
+            '/lost-cases/${lostCaseId.toInt()}/photo',
+            data: FormData.fromMap({
+              'photo': MultipartFile.fromBytes(
+                _photoBytes!,
+                filename: _photoName ?? 'lost-item-photo.jpg',
+              ),
+            }),
+          );
+        }
+        setState(() => _lastCreatedReference = createdCase?['reference_code']?.toString());
+        final reference = createdCase?['reference_code']?.toString() ?? 'new lost report';
+        messenger.showSnackBar(
+          SnackBar(content: Text('$reference registered. Background matching has been queued.')),
+        );
+      }
+
+      _formKey.currentState?.reset();
+      _title.clear();
+      _description.clear();
+      _documentNumber.clear();
+      _reporterName.clear();
+      _reporterPhone.clear();
+      _reporterEmail.clear();
+      setState(() {
+        _photoBytes = null;
+        _photoName = null;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map) ? (e.response!.data['message'] ?? 'Failed') : 'Failed';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    return _staffCard(
+      title: _isFoundMode ? 'Create Found Case' : 'Register Lost Item',
+      centerTitle: true,
+      child: Expanded(
+        child: Scrollbar(
+          controller: _scrollController,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: const EdgeInsets.only(top: 12, right: 4),
+            child: _centeredPane(
+              Form(
+                key: _formKey,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment<String>(value: 'FOUND', icon: Icon(Icons.inventory_2_outlined), label: Text('Found Item')),
+                ButtonSegment<String>(value: 'LOST', icon: Icon(Icons.report_problem_outlined), label: Text('Lost Item')),
+              ],
+              selected: {_recordMode},
+              onSelectionChanged: _busy
+                  ? null
+                  : (selection) {
+                      setState(() {
+                        _recordMode = selection.first;
+                        _photoBytes = null;
+                        _photoName = null;
+                      });
+                    },
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (_lastCreatedReference != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(10)),
+              child: Text('Last created reference: $_lastCreatedReference', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(children: [
+            Expanded(child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _category,
+              decoration: _staffInputDecoration('Category'),
+              items: const [DropdownMenuItem(value: 'SENSITIVE_DOCUMENT', child: Text('Sensitive Document')), DropdownMenuItem(value: 'GENERAL_ITEM', child: Text('General Item'))],
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() {
+                    _category = v;
+                    _itemType = _itemTypeOptions.first;
+                  });
+                }
+              },
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _itemType,
+              decoration: _staffInputDecoration('Item Type'),
+              items: _itemTypeOptions
+                  .map((value) => DropdownMenuItem(value: value, child: Text(_formatEnumLabel(value), overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() {
+                    _itemType = v;
+                    _syncCategoryFromItemType(v);
+                  });
+                }
+              },
+            )),
+          ]),
+          const SizedBox(height: 12),
+          if (_isSensitive)
+            TextFormField(controller: _documentNumber, decoration: _staffInputDecoration('Document Number'), validator: (v) => _isSensitive && (v == null || v.trim().isEmpty) ? 'Required' : null),
+          if (_isSensitive) const SizedBox(height: 12),
+          TextFormField(
+            controller: _title,
+            decoration: _staffInputDecoration(_isFoundMode ? 'Title' : 'Lost Item Title'),
+            validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _description,
+            maxLines: 3,
+            decoration: _staffInputDecoration(
+              'Description',
+              helperText: _isSensitive
+                  ? (_isFoundMode
+                      ? 'Describe document condition and any visible details.'
+                      : 'Describe where it was lost and any identifying document details.')
+                  : (_isFoundMode
+                      ? 'Include color, brand, unique marks, and contents.'
+                      : 'Describe the item clearly so future found cases can be matched.'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _district,
+              decoration: _staffInputDecoration('District'),
+              items: kRwandaDistricts.keys
+                  .map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  final firstSector = (kRwandaDistricts[value] ?? const ['']).first;
+                  setState(() {
+                    _district = value;
+                    _sector = firstSector;
+                  });
+                }
+              },
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _sectorOptions.contains(_sector) ? _sector : (_sectorOptions.isNotEmpty ? _sectorOptions.first : null),
+              decoration: _staffInputDecoration('Sector'),
+              items: _sectorOptions
+                  .map((value) => DropdownMenuItem(value: value, child: Text(value, overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _sector = value);
+                }
+              },
+            )),
+          ]),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () {
+                final district = auth.user?.district;
+                if (district != null && kRwandaDistricts.containsKey(district)) {
+                  setState(() {
+                    _district = district;
+                    _sector = (kRwandaDistricts[district] ?? const ['']).first;
+                  });
+                }
+              },
+              icon: const Icon(Icons.my_location, size: 18),
+              label: const Text('Use My District'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_isFoundMode)
+            Row(children: [
+              Expanded(child: TextFormField(controller: _pickup, decoration: _staffInputDecoration('Pickup Point'))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: () async {
+                    final sel = await showDatePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(), initialDate: _foundDate);
+                    if (sel != null) setState(() => _foundDate = sel);
+                  },
+                  child: InputDecorator(
+                    decoration: _staffInputDecoration('Found Date'),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text(DateFormat('yyyy-MM-dd').format(_foundDate)),
+                      const Icon(Icons.calendar_month, size: 20, color: Colors.grey),
+                    ]),
+                  ),
+                ),
+              ),
+            ])
+          else
+            InkWell(
+              onTap: () async {
+                final sel = await showDatePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(), initialDate: _lostDate);
+                if (sel != null) setState(() => _lostDate = sel);
+              },
+              child: InputDecorator(
+                decoration: _staffInputDecoration('Lost Date'),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text(DateFormat('yyyy-MM-dd').format(_lostDate)),
+                  const Icon(Icons.calendar_month, size: 20, color: Colors.grey),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 12),
+          if (!_isFoundMode) ...[
+            TextFormField(
+              controller: _reporterName,
+              decoration: _staffInputDecoration('Reporter Name'),
+              validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _reporterPhone,
+                  decoration: _staffInputDecoration('Reporter Phone (+250...)'),
+                  validator: (v) {
+                    final value = v?.trim() ?? '';
+                    if (value.isEmpty) return 'Required';
+                    if (!RegExp(r'^\+250\d{9}$').hasMatch(value)) {
+                      return 'Use +250XXXXXXXXX';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _reporterEmail,
+                  decoration: _staffInputDecoration('Reporter Email (optional)'),
+                ),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _isFoundMode
+                  ? (_isSensitive
+                      ? 'Optional photo. Staff/Admin can view it, but it stays hidden from the public portal for sensitive items.'
+                      : 'Optional photo. General-item photos may be shown publicly to help the owner recognize the item.')
+                  : (_isSensitive
+                      ? 'Optional lost-item photo. Staff/Admin can use it for matching, but it stays hidden from the public portal for sensitive items.'
+                      : 'Optional lost-item photo. Staff/Admin can use it to compare future found cases.'),
+              style: TextStyle(fontSize: 12, color: Colors.grey[600], height: 1.4),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _pickPhoto,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: Text(
+                    _photoBytes == null
+                        ? (_isFoundMode ? 'Select Item Photo' : 'Select Lost Item Photo')
+                        : 'Replace Photo',
+                  ),
+                ),
+              ),
+              if (_photoBytes != null) ...[
+                const SizedBox(width: 12),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _photoBytes = null;
+                            _photoName = null;
+                          }),
+                  child: const Text('Remove'),
+                ),
+              ],
+            ],
+          ),
+          if (_photoBytes != null) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(
+                _photoBytes!,
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            if (_photoName != null) ...[
+              const SizedBox(height: 6),
+              Text(_photoName!, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+            ],
+          ],
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: _busy ? null : _submit,
+            icon: const Icon(Icons.save, color: Colors.white),
+            label: Text(_busy ? 'Saving...' : (_isFoundMode ? 'Create Case' : 'Register Lost Item'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+          ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Registry Search ──────────────────────────────────────────────────────────
+
+class _RegistrySearchPage extends StatefulWidget {
+  const _RegistrySearchPage();
+  @override
+  State<_RegistrySearchPage> createState() => _RegistrySearchPageState();
+}
+
+class _RegistrySearchPageState extends State<_RegistrySearchPage> {
+  final _query = TextEditingController();
+  bool _loading = false;
+  List<Map<String, dynamic>> _rows = const [];
+  int _page = 1;
+  final int _pageSize = 100;
+  int _total = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  Future<void> _search() async {
+    setState(() => _loading = true);
+    final term = _query.text.trim();
+    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/admin/registry', queryParameters: {
+      'page': _page,
+      'pageSize': _pageSize,
+      'document_number': term,
+      'full_name': term,
+    });
+    setState(() {
+      _rows = ((res.data?['data'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+      _total = (res.data?['meta']?['total'] as num?)?.toInt() ?? _rows.length;
+      _loading = false;
+    });
+  }
+
+  int get _totalPages => _total == 0 ? 1 : (_total / _pageSize).ceil();
+
+  Widget _registryDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+          ),
+          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRegistryDetails(Map<String, dynamic> row) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        final screenHeight = MediaQuery.of(context).size.height;
+        final fields = [
+          MapEntry('Full Name', '${row['full_name'] ?? '-'}'),
+          MapEntry('Document Type', '${row['document_type'] ?? '-'}'),
+          MapEntry('Document Number', '${row['document_number'] ?? '-'}'),
+          MapEntry('Phone', '${row['phone'] ?? '-'}'),
+          MapEntry('Email', '${row['email'] ?? '-'}'),
+          MapEntry('Source', '${row['source'] ?? '-'}'),
+          MapEntry('Created', _formatDateTimeValue(row['created_at'])),
+          MapEntry('Updated', _formatDateTimeValue(row['updated_at'])),
+        ];
+
+        return Dialog(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: SizedBox(
+            width: 520,
+            height: screenHeight < 820 ? screenHeight * 0.78 : 560,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Registry Record',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: fields
+                            .map((field) => _registryDetailRow(field.key, field.value))
+                            .toList(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _printRegistryDetails(fields, row['full_name']?.toString() ?? 'Registry Record'),
+                        icon: const Icon(Icons.print_outlined, size: 16),
+                        label: const Text('Print'),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _printRegistryDetails(List<MapEntry<String, String>> fields, String title) async {
+    final printed = await printDetails(title: title, fields: fields);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(printed ? 'Print dialog opened.' : 'Printing is only available in the web browser view.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _staffUseCompactScroll(constraints);
+        final tableHeight = compact ? 320.0 : _staffViewportTableHeight(constraints, reservedHeight: 210);
+        final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: TextField(controller: _query, decoration: InputDecoration(labelText: 'Search by document number or name', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true), onSubmitted: (_) {
+              setState(() => _page = 1);
+              _search();
+            })),
+            const SizedBox(width: 10),
+            ElevatedButton(
+              onPressed: () {
+                setState(() => _page = 1);
+                _search();
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+              child: const Text('Search'),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text('Showing ${_rows.isEmpty ? 0 : ((_page - 1) * _pageSize) + 1}-${((_page - 1) * _pageSize) + _rows.length} of $_total', style: TextStyle(color: Colors.grey[700], fontSize: 12)),
+              const Spacer(),
+              Text('100 per page', style: TextStyle(color: Colors.grey[700], fontSize: 12)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: tableHeight,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _rows.isEmpty
+                    ? Center(child: Text('No results.', style: TextStyle(color: Colors.grey[600])))
+                    : PortalDataTable(
+                        minWidth: 920,
+                        columns: const [
+                          PortalTableColumn(label: 'Full Name'),
+                          PortalTableColumn(label: 'Type'),
+                          PortalTableColumn(label: 'Document Number'),
+                          PortalTableColumn(label: 'Phone'),
+                          PortalTableColumn(label: 'Email'),
+                          PortalTableColumn(label: 'Source'),
+                        ],
+                        rows: _rows.map((r) {
+                          return PortalTableRow(
+                            onTap: () => _showRegistryDetails(r),
+                            cells: [
+                              Text('${r['full_name'] ?? '-'}'),
+                              Text('${r['document_type'] ?? '-'}'),
+                              Text('${r['document_number'] ?? '-'}'),
+                              Text('${r['phone'] ?? '-'}'),
+                              Text('${r['email'] ?? '-'}'),
+                              Text('${r['source'] ?? '-'}'),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _page > 1
+                    ? () {
+                        setState(() => _page -= 1);
+                        _search();
+                      }
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+                label: const Text('Previous'),
+              ),
+              const SizedBox(width: 12),
+              Text('Page $_page of $_totalPages', style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: _page < _totalPages
+                    ? () {
+                        setState(() => _page += 1);
+                        _search();
+                      }
+                    : null,
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+                icon: const Icon(Icons.chevron_right),
+                label: const Text('Next'),
+              ),
+            ],
+          ),
+        ]);
+        return _staffCard(
+          title: 'Registry Search',
+          child: Expanded(
+            child: compact
+                ? SingleChildScrollView(child: content)
+                : content,
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─── Add Registry ─────────────────────────────────────────────────────────────
+
+class _AddRegistryPage extends StatefulWidget {
+  const _AddRegistryPage();
+  @override
+  State<_AddRegistryPage> createState() => _AddRegistryPageState();
+}
+
+class _AddRegistryPageState extends State<_AddRegistryPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _docNum = TextEditingController();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _email = TextEditingController();
+  String _docType = 'NATIONAL_ID';
+  bool _busy = false;
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      await context.read<AuthController>().apiService.client.post('/admin/registry', data: {
+        'document_number': _docNum.text.trim(), 'document_type': _docType, 'full_name': _name.text.trim(),
+        'phone': _phone.text.trim(), 'email': _email.text.trim().isEmpty ? null : _email.text.trim(),
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Registry entry created.')));
+      _formKey.currentState?.reset(); _docNum.clear(); _name.clear(); _phone.clear(); _email.clear();
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map) ? (e.response!.data['message'] ?? 'Failed') : 'Failed';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg.toString())));
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _staffCard(
+      title: 'Add People Registry Entry',
+      centerTitle: true,
+      child: _centeredPane(
+        Padding(
+          padding: const EdgeInsets.only(top: 30),
+          child: Form(
+            key: _formKey,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _docType,
+              decoration: _staffInputDecoration('Document Type'),
+              items: const [DropdownMenuItem(value: 'NATIONAL_ID', child: Text('NATIONAL_ID', overflow: TextOverflow.ellipsis)), DropdownMenuItem(value: 'PASSPORT', child: Text('PASSPORT', overflow: TextOverflow.ellipsis)), DropdownMenuItem(value: 'DRIVING_LICENCE', child: Text('DRIVING_LICENCE', overflow: TextOverflow.ellipsis)), DropdownMenuItem(value: 'BANK_CARD', child: Text('BANK_CARD', overflow: TextOverflow.ellipsis)), DropdownMenuItem(value: 'STUDENT_CARD', child: Text('STUDENT_CARD', overflow: TextOverflow.ellipsis)), DropdownMenuItem(value: 'OTHER', child: Text('OTHER', overflow: TextOverflow.ellipsis))],
+              onChanged: (v) { if (v != null) setState(() => _docType = v); },
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: TextFormField(controller: _docNum, decoration: _staffInputDecoration('Document Number'), validator: (v) => v == null || v.isEmpty ? 'Required' : null)),
+          ]),
+          const SizedBox(height: 12),
+          TextFormField(controller: _name, decoration: _staffInputDecoration('Full Name'), validator: (v) => v == null || v.isEmpty ? 'Required' : null),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: TextFormField(
+              controller: _phone,
+              decoration: _staffInputDecoration('Phone (+250...)'),
+              validator: (v) {
+                final value = v?.trim() ?? '';
+                if (value.isEmpty) return 'Required';
+                if (!RegExp(r'^\+250\d{9}$').hasMatch(value)) {
+                  return 'Use +250XXXXXXXXX';
+                }
+                return null;
+              },
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: TextFormField(controller: _email, decoration: _staffInputDecoration('Email (optional)'))),
+          ]),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: _busy ? null : _save,
+            icon: const Icon(Icons.person_add, color: Colors.white),
+            label: Text(_busy ? 'Saving...' : 'Save Entry', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+          ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Inventory ────────────────────────────────────────────────────────────────
+
+class _InventorySummaryPage extends StatefulWidget {
+  const _InventorySummaryPage();
+  @override
+  State<_InventorySummaryPage> createState() => _InventorySummaryPageState();
+}
+
+class _InventorySummaryPageState extends State<_InventorySummaryPage> {
+  bool _loading = true;
+  List<Map<String, dynamic>> _summary = const [];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = context.read<AuthController>().apiService.client;
+    try {
+      final res = await api.get<List<dynamic>>('/reports/inventory');
+      _summary = (res.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+    } on DioException {
+      final res = await api.get<Map<String, dynamic>>('/cases', queryParameters: {'pageSize': 500});
+      final rows = (res.data?['data'] as List<dynamic>? ?? const []);
+      final sensitive = rows.where((item) => const {'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENCE', 'BANK_CARD', 'STUDENT_CARD'}.contains(item['item_type'])).toList();
+      final inCount = sensitive.length;
+      final outCount = sensitive.where((item) => item['status'] == 'RESOLVED').length;
+      _summary = [{'item_type': 'SENSITIVE_DOCS', 'in_count': inCount, 'out_count': outCount, 'currently_in_storage': inCount - outCount}];
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _staffUseCompactScroll(constraints);
+        final tableHeight = compact ? 300.0 : _staffViewportTableHeight(constraints, reservedHeight: 100);
+        return _staffCard(
+          title: 'Inventory Ledger',
+          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          child: compact
+              ? SingleChildScrollView(
+                  child: SizedBox(
+                    height: tableHeight,
+                    child: PortalDataTable(
+                      minWidth: 720,
+                      emptyLabel: 'No inventory records found.',
+                      columns: const [
+                        PortalTableColumn(label: 'Item Type'),
+                        PortalTableColumn(label: 'Items In', numeric: true),
+                        PortalTableColumn(label: 'Items Out', numeric: true),
+                        PortalTableColumn(label: 'In Storage', numeric: true),
+                      ],
+                      rows: _summary.map((row) {
+                        return PortalTableRow(
+                          cells: [
+                            Text(_formatEnumLabel(row['item_type']?.toString() ?? '-')),
+                            Text('${row['in_count'] ?? 0}'),
+                            Text('${row['out_count'] ?? 0}'),
+                            Text('${row['currently_in_storage'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                )
+              : SizedBox(
+                  height: tableHeight,
+                  child: PortalDataTable(
+                    minWidth: 720,
+                    emptyLabel: 'No inventory records found.',
+                    columns: const [
+                      PortalTableColumn(label: 'Item Type'),
+                      PortalTableColumn(label: 'Items In', numeric: true),
+                      PortalTableColumn(label: 'Items Out', numeric: true),
+                      PortalTableColumn(label: 'In Storage', numeric: true),
+                    ],
+                    rows: _summary.map((row) {
+                      return PortalTableRow(
+                        cells: [
+                          Text(_formatEnumLabel(row['item_type']?.toString() ?? '-')),
+                          Text('${row['in_count'] ?? 0}'),
+                          Text('${row['out_count'] ?? 0}'),
+                          Text('${row['currently_in_storage'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+// ─── Profile ──────────────────────────────────────────────────────────────────
+
+class _ProfilePage extends StatefulWidget {
+  const _ProfilePage();
+
+  @override
+  State<_ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<_ProfilePage> {
+  final _nameCtrl = TextEditingController();
+  bool _editing = false;
+  bool _saving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_editing) {
+      _nameCtrl.text = context.read<AuthController>().user?.fullName ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final auth = context.read<AuthController>();
+    final ok = await auth.updateOwnName(_nameCtrl.text);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _editing = !ok;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? 'Profile updated.' : (auth.error ?? 'Profile update failed.'))),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
+    return _staffCard(
+      title: 'My Profile',
+      action: !_editing
+          ? TextButton.icon(
+              onPressed: () => setState(() => _editing = true),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit Name'),
+            )
+          : null,
+      child: _centeredPane(
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_editing) ...[
+            TextField(
+              controller: _nameCtrl,
+              decoration: _staffInputDecoration('Full Name'),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                ElevatedButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: const Icon(Icons.save, color: Colors.white, size: 16),
+                  label: Text(_saving ? 'Saving...' : 'Save Name', style: const TextStyle(color: Colors.white)),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                ),
+                const SizedBox(width: 10),
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          setState(() {
+                            _editing = false;
+                            _nameCtrl.text = user?.fullName ?? '';
+                          });
+                        },
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+          _profileRow(Icons.person, 'Name', user?.fullName ?? '-'),
+          _profileRow(Icons.email, 'Email', user?.email ?? '-'),
+          _profileRow(Icons.badge, 'Role', user?.role ?? '-'),
+          _profileRow(Icons.location_city, 'District', user?.district ?? '-'),
+        ]),
+        maxWidth: 620,
+      ),
+    );
+  }
+
+  Widget _profileRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Icon(icon, size: 20, color: Colors.grey[600]),
+        const SizedBox(width: 12),
+        SizedBox(width: 80, child: Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13))),
+        Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
+      ]),
+    );
+  }
+}

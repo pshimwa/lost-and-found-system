@@ -1,0 +1,11 @@
+server/node_modules
+app/build
+app/android/app/debug
+app/android/app/profile
+app/android/app/release
+app/*.class
+app/*.log
+app/*.pyc
+app/*.swp
+
+server/help

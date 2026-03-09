@@ -1,0 +1,86 @@
+require('dotenv').config();
+
+const path = require('path');
+const fs = require('fs');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+
+const db = require('./config/database');
+const { attachAuditHelpers } = require('./middleware/auditLogger');
+
+const authRoutes = require('./routes/auth.routes');
+const casesRoutes = require('./routes/cases.routes');
+const registryRoutes = require('./routes/registry.routes');
+const claimsRoutes = require('./routes/claims.routes');
+const publicRoutes = require('./routes/public.routes');
+const reportsRoutes = require('./routes/reports.routes');
+const adminRoutes = require('./routes/admin.routes');
+const webhooksRoutes = require('./routes/webhooks.routes');
+const lostCasesRoutes = require('./routes/lostCases.routes');
+const { startMatchingQueue } = require('./services/matchingQueueService');
+
+const app = express();
+
+const uploadsPath = path.resolve(process.env.UPLOADS_DIR || './uploads');
+fs.mkdirSync(uploadsPath, { recursive: true });
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
+
+app.use(helmet());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error('Origin not allowed by CORS'));
+  }
+}));
+app.use(morgan('dev'));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use(attachAuditHelpers);
+
+app.get('/health', async (_req, res) => {
+  try {
+    await db.raw('select 1+1 as result');
+    res.json({ status: 'ok', time: new Date().toISOString() });
+  } catch (error) {
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
+app.use('/uploads', express.static(uploadsPath));
+
+app.use('/auth', authRoutes);
+app.use('/cases', casesRoutes);
+app.use('/lost-cases', lostCasesRoutes);
+app.use('/', registryRoutes);
+app.use('/', claimsRoutes);
+app.use('/public', publicRoutes);
+app.use('/', reportsRoutes);
+app.use('/', adminRoutes);
+app.use('/', webhooksRoutes);
+
+app.use((error, _req, res, _next) => {
+  if (error.message?.includes('Unsupported file type')) {
+    return res.status(400).json({ message: error.message });
+  }
+
+  if (error.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ message: 'Uploaded file is too large' });
+  }
+
+  return res.status(500).json({
+    message: 'Internal server error',
+    error: process.env.NODE_ENV === 'production' ? undefined : error.message
+  });
+});
+
+const port = Number(process.env.PORT || 3000);
+startMatchingQueue();
+app.listen(port, () => {
+  console.log(`Lost & Found server running on port ${port}`);
+});
