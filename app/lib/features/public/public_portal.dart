@@ -14,10 +14,14 @@ const _kStrings = {
     'title': 'Lost & Found System – Rwanda',
     'welcome': "Welcome to Rwanda's Lost & Found System",
     'subtitle': 'Find your lost items and claim them securely.',
-    'docSearch': 'Document Search',
-    'generalSearch': 'General Item Search',
+    'allSearch': 'All',
+    'docSearch': 'Document',
+    'generalSearch': 'General Item',
+    'searchHintAll':
+        'Search by reference, document number, or item description...',
     'searchHintDoc': 'Enter National ID, Passport, or Reference Code...',
-    'searchHintGeneral': 'Describe the item, e.g. "blue wallet", "Samsung phone"...',
+    'searchHintGeneral':
+        'Describe the item, e.g. "blue wallet", "Samsung phone"...',
     'searchBtn': 'Search',
     'districtLbl': 'District',
     'sectorLbl': 'Sector',
@@ -45,10 +49,12 @@ const _kStrings = {
     'faq2Q': 'What items can be claimed?',
     'faq3Q': 'How long are items held?',
     'secureTitle': 'Secure & Easy Claim Process',
-    'secureBody': 'Verify your claim with a one-time password (OTP) to ensure your lost item is released safely to you. Secure & always safe.',
+    'secureBody':
+        'Verify your claim with a one-time password (OTP) to ensure your lost item is released safely to you. Secure & always safe.',
     'submitClaim': 'Submit Claim',
     'foundTitle': 'Found an Item?',
-    'foundBody': 'If you have found a lost item, please hand it in to the nearest sector office or police post in the area where it was found.\n\nStaff members will log it into the system and the automated matching engine will try to notify the owner.',
+    'foundBody':
+        'If you have found a lost item, please hand it in to the nearest sector office or police post in the area where it was found.\n\nStaff members will log it into the system and the automated matching engine will try to notify the owner.',
     'understood': 'Understood',
     'noResults': 'No items found. Try adjusting your search or filters.',
     'loadMore': 'Load More Items',
@@ -61,10 +67,13 @@ const _kStrings = {
     'claimDialog_subtitle': 'Reference',
     'claimDialog_cta': 'Claim this Item',
     'claimForm_title': 'Submit Your Claim',
-    'claimForm_hint': 'Fill in your details. An OTP will be sent to verify your identity.',
+    'claimForm_hint':
+        'Fill in your details. An OTP will be sent to verify your identity.',
+    'claimForm_hint_general':
+        'Fill in your details and describe the item clearly. Staff will review your claim in person before release.',
     'claimForm_name': 'Full Name',
     'claimForm_phone': 'Phone Number (+250...)',
-    'claimForm_doc': 'Document Number',
+    'claimForm_doc': 'Document Number (optional)',
     'claimForm_proof': 'Ownership proof (color, brand, unique marks, contents)',
     'claimForm_submit': 'Submit & Send OTP',
     'otpTitle': 'OTP Verification',
@@ -72,14 +81,20 @@ const _kStrings = {
     'otpField': '6-digit OTP code',
     'otpVerify': 'Verify OTP',
     'successTitle': 'Claim Verified!',
-    'successBody': 'Your claim has been verified. Please collect your item from:',
+    'successBody':
+        'Your claim has been verified. Please collect your item from:',
     'reviewTitle': 'Claim Under Review',
-    'reviewBody': 'Your claim was received, but this item now has multiple claimants. The case has been escalated for manual review.',
-    'reviewNote': 'Staff or Admin/Supervisor will review the competing claims before any item is released.',
-    'pickupNote': 'Bring a valid ID and your reference code to the pickup point.',
+    'reviewBody':
+        'Your claim was received, but this item now has multiple claimants. The case has been escalated for manual review.',
+    'reviewNote':
+        'Staff or Admin/Supervisor will review the competing claims before any item is released.',
+    'pickupNote':
+        'Bring a valid ID and your reference code to the pickup point.',
     'verifyTitle': 'Final Verification Required',
-    'verifyBody': 'Your phone number has been verified, but the item will only be released after staff confirm the ownership details in person.',
-    'verifyNote': 'Visit the sector office with proof that helps identify the item. Release is not guaranteed until final verification is completed.',
+    'verifyBody':
+        'Your phone number has been verified, but the item will only be released after staff confirm the ownership details in person.',
+    'verifyNote':
+        'Visit the sector office with proof that helps identify the item. Release is not guaranteed until final verification is completed.',
     'nextStep': 'Next Step',
     'done': 'Done',
     'back': 'Back',
@@ -89,10 +104,15 @@ const _kStrings = {
     'title': 'Système d\'Objets Trouvés – Rwanda',
     'welcome': 'Bienvenue dans le Système Objets Trouvés du Rwanda',
     'subtitle': 'Trouvez vos objets perdus et réclamez-les en toute sécurité.',
+    'allSearch': 'Tous',
     'docSearch': 'Recherche de Document',
     'generalSearch': 'Recherche Générale',
-    'searchHintDoc': 'Entrez le numéro de la carte d\'identité, du passeport ou le code de référence...',
-    'searchHintGeneral': 'Décrivez l\'objet, ex: "portefeuille bleu", "téléphone Samsung"...',
+    'searchHintAll':
+        'Recherchez par référence, numéro de document ou description...',
+    'searchHintDoc':
+        'Entrez le numéro de la carte d\'identité, du passeport ou le code de référence...',
+    'searchHintGeneral':
+        'Décrivez l\'objet, ex: "portefeuille bleu", "téléphone Samsung"...',
     'searchBtn': 'Rechercher',
     'districtLbl': 'District',
     'sectorLbl': 'Secteur',
@@ -120,10 +140,12 @@ const _kStrings = {
     'faq2Q': 'Quels objets peuvent être réclamés?',
     'faq3Q': 'Combien de temps les objets sont-ils conservés?',
     'secureTitle': 'Processus de Réclamation Sécurisé',
-    'secureBody': 'Vérifiez votre réclamation avec un mot de passe à usage unique (OTP) pour vous assurer que votre objet est restitué en toute sécurité.',
+    'secureBody':
+        'Vérifiez votre réclamation avec un mot de passe à usage unique (OTP) pour vous assurer que votre objet est restitué en toute sécurité.',
     'submitClaim': 'Soumettre la Réclamation',
     'foundTitle': 'Objet Trouvé?',
-    'foundBody': 'Si vous avez trouvé un objet, veuillez le déposer au bureau de secteur le plus proche ou au poste de police de la zone où il a été trouvé.\n\nLe personnel l\'enregistrera et le système notifiera automatiquement le propriétaire.',
+    'foundBody':
+        'Si vous avez trouvé un objet, veuillez le déposer au bureau de secteur le plus proche ou au poste de police de la zone où il a été trouvé.\n\nLe personnel l\'enregistrera et le système notifiera automatiquement le propriétaire.',
     'understood': 'Compris',
     'noResults': 'Aucun objet trouvé. Essayez d\'ajuster votre recherche.',
     'loadMore': 'Charger Plus',
@@ -137,9 +159,11 @@ const _kStrings = {
     'claimDialog_cta': 'Réclamer cet Objet',
     'claimForm_title': 'Soumettre votre Réclamation',
     'claimForm_hint': 'Un OTP sera envoyé pour vérifier votre identité.',
+    'claimForm_hint_general':
+        'Remplissez vos informations et décrivez clairement l’objet. Le personnel vérifiera votre réclamation en personne avant toute remise.',
     'claimForm_name': 'Nom Complet',
     'claimForm_phone': 'Numéro de Téléphone (+250...)',
-    'claimForm_doc': 'Numéro du document',
+    'claimForm_doc': 'Numéro du document (optionnel)',
     'claimForm_proof': 'Preuve de propriété (couleur, marque, contenu)',
     'claimForm_submit': 'Soumettre & Envoyer OTP',
     'otpTitle': 'Vérification OTP',
@@ -147,14 +171,20 @@ const _kStrings = {
     'otpField': 'Code OTP à 6 chiffres',
     'otpVerify': 'Vérifier OTP',
     'successTitle': 'Réclamation Vérifiée!',
-    'successBody': 'Votre réclamation a été vérifiée. Récupérez votre objet auprès de:',
+    'successBody':
+        'Votre réclamation a été vérifiée. Récupérez votre objet auprès de:',
     'reviewTitle': 'Réclamation en Cours de Vérification',
-    'reviewBody': 'Votre réclamation a été reçue, mais cet objet a maintenant plusieurs demandeurs. Le dossier a été transmis pour examen manuel.',
-    'reviewNote': 'Le personnel ou l’administrateur/superviseur examinera les réclamations concurrentes avant toute remise.',
-    'pickupNote': 'Apportez une pièce d\'identité valide et votre code de référence.',
+    'reviewBody':
+        'Votre réclamation a été reçue, mais cet objet a maintenant plusieurs demandeurs. Le dossier a été transmis pour examen manuel.',
+    'reviewNote':
+        'Le personnel ou l’administrateur/superviseur examinera les réclamations concurrentes avant toute remise.',
+    'pickupNote':
+        'Apportez une pièce d\'identité valide et votre code de référence.',
     'verifyTitle': 'Vérification finale requise',
-    'verifyBody': 'Votre numéro de téléphone a été vérifié, mais l\'objet ne sera remis qu\'après confirmation en personne par le personnel.',
-    'verifyNote': 'Présentez-vous au bureau du secteur avec toute preuve utile. La remise n\'est pas garantie avant la vérification finale.',
+    'verifyBody':
+        'Votre numéro de téléphone a été vérifié, mais l\'objet ne sera remis qu\'après confirmation en personne par le personnel.',
+    'verifyNote':
+        'Présentez-vous au bureau du secteur avec toute preuve utile. La remise n\'est pas garantie avant la vérification finale.',
     'nextStep': 'Étape Suivante',
     'done': 'Terminé',
     'back': 'Retour',
@@ -164,10 +194,15 @@ const _kStrings = {
     'title': 'Sisitemu yo Gushakisha Ibintu Byaguhungiye – Rwanda',
     'welcome': 'Murakaza Neza kuri Sisitemu yo Gushakisha Ibintu Byaguhungiye',
     'subtitle': 'Shaka ibintu byaguhungiye kandi ubisabe neza.',
+    'allSearch': 'Byose',
     'docSearch': 'Gushakisha Inyandiko',
     'generalSearch': 'Gushakisha Ibintu Byose',
-    'searchHintDoc': 'Injiza nimero ya Indangamuntu, Pasiporo cyangwa kode yo gukurikira...',
-    'searchHintGeneral': 'Sobanura igikoresho, urugero "umufuko w\'ibara ry\'ikiburu"...',
+    'searchHintAll':
+        'Shakisha ukoresheje reference, nimero y\'inyandiko cyangwa ibisobanuro...',
+    'searchHintDoc':
+        'Injiza nimero ya Indangamuntu, Pasiporo cyangwa kode yo gukurikira...',
+    'searchHintGeneral':
+        'Sobanura igikoresho, urugero "umufuko w\'ibara ry\'ikiburu"...',
     'searchBtn': 'Shakisha',
     'districtLbl': 'Akarere',
     'sectorLbl': 'Umurenge',
@@ -195,10 +230,12 @@ const _kStrings = {
     'faq2Q': 'Ni ibiki bishobora gusobanurwa?',
     'faq3Q': 'Ibintu bibarizwa igihe kingana iki?',
     'secureTitle': 'Uburyo Bworoheye kandi Bufite Umutekano',
-    'secureBody': 'Emeza ikibazo cyawe ukoresheje ijambo ry\'inshuro imwe (OTP) kugira ngo igikoresho cyawe gitangwe neza.',
+    'secureBody':
+        'Emeza ikibazo cyawe ukoresheje ijambo ry\'inshuro imwe (OTP) kugira ngo igikoresho cyawe gitangwe neza.',
     'submitClaim': 'Tanga Ikibazo',
     'foundTitle': 'Wabonanye Ikintu?',
-    'foundBody': 'Niba wabonanye ikintu cy\'umuntu, cyishyire ku biro by\'umurenge wa hafi cyangwa mu biro by\'Amapolisi.\n\nAbakozi bazakinjiza mu sisitemu kandi nyir\'ibintu azamenyeshwa.',
+    'foundBody':
+        'Niba wabonanye ikintu cy\'umuntu, cyishyire ku biro by\'umurenge wa hafi cyangwa mu biro by\'Amapolisi.\n\nAbakozi bazakinjiza mu sisitemu kandi nyir\'ibintu azamenyeshwa.',
     'understood': 'Nemeye',
     'noResults': 'Nta kintu cyabonetse. Gezako guhindura ubushakashatsi.',
     'loadMore': 'Reba Ibindi Bintu',
@@ -212,10 +249,13 @@ const _kStrings = {
     'claimDialog_cta': 'Saba iki Gikoresho',
     'claimForm_title': 'Tanga Ikibazo Cyawe',
     'claimForm_hint': 'OTP izo tuzakoherereza kugira ngo emeze uburambe bwawe.',
+    'claimForm_hint_general':
+        'Shyiramo amakuru yawe kandi usobanure neza icyo kintu. Abakozi bazagenzura ubusabe bwawe imbonankubone mbere yo kugitanga.',
     'claimForm_name': 'Amazina Yombi',
     'claimForm_phone': 'Nimero ya Telefoni (+250...)',
-    'claimForm_doc': 'Nimero y\'inyandiko',
-    'claimForm_proof': 'Ibimenyetso by\'uburambe (ibara, brand, ibiri mu mfuko)',
+    'claimForm_doc': 'Nimero y\'inyandiko (si ngombwa)',
+    'claimForm_proof':
+        'Ibimenyetso by\'uburambe (ibara, brand, ibiri mu mfuko)',
     'claimForm_submit': 'Tanga & Ohereza OTP',
     'otpTitle': 'Kwemeza OTP',
     'otpHint': 'OTP yoherejwe kuri telefoni yawe.',
@@ -224,12 +264,16 @@ const _kStrings = {
     'successTitle': 'Ikibazo Cyemejwe!',
     'successBody': 'Ikibazo cyawe cyemejwe. Kira igikoresho cyawe mu:',
     'reviewTitle': 'Ikibazo Kirimo Gusuzumwa',
-    'reviewBody': 'Ikibazo cyawe cyakiriwe, ariko iki gikoresho gifite abasaba barenze umwe. Dosiye yahise ijyanwa mu isuzuma ryihariye.',
-    'reviewNote': 'Abakozi cyangwa Admin/Supervisor bazabanza gusuzuma ibisabwa byose mbere yo gutanga icyo kintu.',
+    'reviewBody':
+        'Ikibazo cyawe cyakiriwe, ariko iki gikoresho gifite abasaba barenze umwe. Dosiye yahise ijyanwa mu isuzuma ryihariye.',
+    'reviewNote':
+        'Abakozi cyangwa Admin/Supervisor bazabanza gusuzuma ibisabwa byose mbere yo gutanga icyo kintu.',
     'pickupNote': 'Zana indangamuntu ikurikiza n\'inomero yo gukurikira.',
     'verifyTitle': 'Hakenewe igenzura rya nyuma',
-    'verifyBody': 'Telefoni yawe yemejwe, ariko icyo kintu kizatangwa gusa nyuma y\'uko abakozi bagenzuye nyiracyo imbonankubone.',
-    'verifyNote': 'Jya ku biro by\'umurenge uzanye ibimenyetso bifasha kugaragaza ko ari icyawe. Gutanga ntabwo byemezwa mbere y\'igenzura rya nyuma.',
+    'verifyBody':
+        'Telefoni yawe yemejwe, ariko icyo kintu kizatangwa gusa nyuma y\'uko abakozi bagenzuye nyiracyo imbonankubone.',
+    'verifyNote':
+        'Jya ku biro by\'umurenge uzanye ibimenyetso bifasha kugaragaza ko ari icyawe. Gutanga ntabwo byemezwa mbere y\'igenzura rya nyuma.',
     'nextStep': 'Intambwe Ikurikira',
     'done': 'Birangiye',
     'back': 'Subira Inyuma',
@@ -239,13 +283,27 @@ const _kStrings = {
 
 // ─── Public-facing statuses only ─────────────────────────────────────────────
 const List<String> _kPublicStatuses = [
-  'UNMATCHED', 'NOTIFIED', 'CLAIM_SUBMITTED', 'ESCALATED', 'VERIFIED', 'READY_FOR_PICKUP', 'RESOLVED',
+  'UNMATCHED',
+  'NOTIFIED',
+  'CLAIM_SUBMITTED',
+  'ESCALATED',
+  'VERIFIED',
+  'READY_FOR_PICKUP',
 ];
 
 // ─── Item types list ─────────────────────────────────────────────────────────
 const List<String> _kItemTypes = [
-  'National ID', 'Passport', 'Driving Licence', 'Bank Card', 'Student Card',
-  'Wallet', 'Bag', 'Glasses', 'Keys', 'Phone', 'Other',
+  'National ID',
+  'Passport',
+  'Driving Licence',
+  'Bank Card',
+  'Student Card',
+  'Wallet',
+  'Bag',
+  'Glasses',
+  'Keys',
+  'Phone',
+  'Other',
 ];
 
 const Map<String, String> _kItemTypeToApiValue = {
@@ -270,6 +328,40 @@ const Set<String> _kSensitivePublicItemTypes = {
   'STUDENT_CARD',
 };
 
+const List<String> _kGeneralPublicItemTypes = [
+  'Wallet',
+  'Bag',
+  'Glasses',
+  'Keys',
+  'Phone',
+  'Other',
+];
+
+String _publicStatusLabel(String? raw) {
+  final value = (raw ?? '').trim().toUpperCase();
+  switch (value) {
+    case 'CLAIM_SUBMITTED':
+      return 'Claimed';
+    case 'READY_FOR_PICKUP':
+      return 'Ready for Pickup';
+    case 'UNMATCHED':
+      return 'Unmatched';
+    default:
+      if (value.isEmpty) {
+        return '-';
+      }
+      return value
+          .toLowerCase()
+          .split('_')
+          .map(
+            (segment) => segment.isEmpty
+                ? segment
+                : '${segment[0].toUpperCase()}${segment.substring(1)}',
+          )
+          .join(' ');
+  }
+}
+
 // ─── Main Widget ──────────────────────────────────────────────────────────────
 
 class PublicPortal extends StatefulWidget {
@@ -278,14 +370,15 @@ class PublicPortal extends StatefulWidget {
   State<PublicPortal> createState() => _PublicPortalState();
 }
 
-class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderStateMixin {
+class _PublicPortalState extends State<PublicPortal>
+    with SingleTickerProviderStateMixin {
   // Language
   String _lang = 'English (EN)';
   Map<String, String> get s => (_kStrings[_lang] ?? _kStrings['English (EN)'])!;
 
   // Search / Filter state
   final _searchController = TextEditingController();
-  String _searchMode = 'document';
+  String _searchMode = 'all';
   String _selectedDistrict = '';
   String _selectedSector = '';
   String _selectedType = '';
@@ -304,7 +397,8 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _submitGestureRecognizer = TapGestureRecognizer()..onTap = _showSubmitHelpDialog;
+    _submitGestureRecognizer = TapGestureRecognizer()
+      ..onTap = _showSubmitHelpDialog;
     _loadRecentCases();
   }
 
@@ -321,15 +415,17 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   String get _allStatusesLabel => s['allStatuses']!;
 
   List<String> get _sectorOptions {
-    if (_selectedDistrict.isEmpty || _selectedDistrict == _allDistrictsLabel) return [];
+    if (_selectedDistrict.isEmpty || _selectedDistrict == _allDistrictsLabel) {
+      return [];
+    }
     return kRwandaDistricts[_selectedDistrict] ?? [];
   }
 
   double _portalScale(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
-    if (width < 360) return 0.84;
-    if (width < 400) return 0.9;
-    if (width < 520) return 0.95;
+    if (width < 360) return 0.78;
+    if (width < 400) return 0.84;
+    if (width < 520) return 0.9;
     if (width < 760) return 0.98;
     return 1.0;
   }
@@ -356,6 +452,9 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
 
   bool get _hasActiveQuery => _searchController.text.trim().isNotEmpty;
 
+  List<String> get _availableItemTypes =>
+      _searchMode == 'general' ? _kGeneralPublicItemTypes : _kItemTypes;
+
   String _formatItemType(String? raw) {
     final value = (raw ?? '').trim();
     if (value.isEmpty) {
@@ -365,14 +464,19 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
     return value
         .toLowerCase()
         .split('_')
-        .map((segment) => segment.isEmpty ? segment : '${segment[0].toUpperCase()}${segment.substring(1)}')
+        .map(
+          (segment) => segment.isEmpty
+              ? segment
+              : '${segment[0].toUpperCase()}${segment.substring(1)}',
+        )
         .join(' ');
   }
 
   bool _isSensitiveItem(Map<String, dynamic> item) {
     final category = item['category']?.toString().toUpperCase();
     final itemType = item['item_type']?.toString().toUpperCase() ?? '';
-    return category == 'SENSITIVE_DOCUMENT' || _kSensitivePublicItemTypes.contains(itemType);
+    return category == 'SENSITIVE_DOCUMENT' ||
+        _kSensitivePublicItemTypes.contains(itemType);
   }
 
   String _photoUrl(Map<String, dynamic> item) {
@@ -381,6 +485,44 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
       auth.apiService.client.options.baseUrl,
       item['photo_path']?.toString(),
     );
+  }
+
+  List<Map<String, dynamic>> _itemsForActiveMode(
+    List<Map<String, dynamic>> items,
+  ) {
+    return items.where((item) {
+      final sensitive = _isSensitiveItem(item);
+      if (_searchMode == 'general') {
+        return !sensitive;
+      }
+      if (_searchMode == 'document') {
+        return sensitive;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _switchSearchMode(String mode) {
+    if (_searchMode == mode) {
+      return;
+    }
+
+    setState(() {
+      _searchMode = mode;
+      if (_selectedType.isNotEmpty &&
+          !_availableItemTypes.contains(_selectedType)) {
+        _selectedType = '';
+      }
+      if (!_hasActiveQuery && !_hasActiveFilters) {
+        _hasSearched = false;
+        _searchResults = [];
+        _visibleCount = _pageSize;
+      }
+    });
+
+    if (_hasActiveQuery || _hasActiveFilters) {
+      _search();
+    }
   }
 
   void _resetSearchState() {
@@ -395,14 +537,17 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   Future<void> _loadRecentCases() async {
     try {
       final api = context.read<AuthController>().apiService.client;
-      final response = await api.get<List<dynamic>>('/public/cases/recent', queryParameters: {
-        'limit': 24,
-      });
+      final response = await api.get<List<dynamic>>(
+        '/public/cases/recent',
+        queryParameters: {'limit': 24},
+      );
       if (!mounted) {
         return;
       }
       setState(() {
-        _recentItems = (response.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+        _recentItems = (response.data ?? [])
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
       });
     } catch (_) {
       if (!mounted) {
@@ -429,34 +574,47 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
       final api = context.read<AuthController>().apiService.client;
       final params = <String, dynamic>{};
 
-      params['category'] = _searchMode == 'general'
-          ? 'GENERAL_ITEM'
-          : 'SENSITIVE_DOCUMENT';
+      if (_searchMode == 'general') {
+        params['category'] = 'GENERAL_ITEM';
+      } else if (_searchMode == 'document') {
+        params['category'] = 'SENSITIVE_DOCUMENT';
+      }
 
       if (query.isNotEmpty) {
         if (_searchMode == 'general') {
           params['q'] = query;
+        } else if (_searchMode == 'all') {
+          params['q'] = query;
+          params['document_number'] = query;
+          params['reference_code'] = query;
         } else {
           params['document_number'] = query;
           params['reference_code'] = query;
         }
       }
 
-      if (_selectedDistrict.isNotEmpty && _selectedDistrict != _allDistrictsLabel) {
+      if (_selectedDistrict.isNotEmpty &&
+          _selectedDistrict != _allDistrictsLabel) {
         params['district'] = _selectedDistrict;
       }
       if (_selectedSector.isNotEmpty && _selectedSector != _allSectorsLabel) {
         params['sector'] = _selectedSector;
       }
       if (_selectedType.isNotEmpty && _selectedType != _allTypesLabel) {
-        params['item_type'] = _kItemTypeToApiValue[_selectedType] ?? _selectedType;
+        params['item_type'] =
+            _kItemTypeToApiValue[_selectedType] ?? _selectedType;
       }
       if (_selectedStatus.isNotEmpty && _selectedStatus != _allStatusesLabel) {
         params['status'] = _selectedStatus;
       }
 
-      final response = await api.get<List<dynamic>>('/public/cases/search', queryParameters: params);
-      final rows = (response.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+      final response = await api.get<List<dynamic>>(
+        '/public/cases/search',
+        queryParameters: params,
+      );
+      final rows = (response.data ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
       setState(() => _searchResults = rows);
     } catch (_) {
       if (mounted) {
@@ -479,14 +637,25 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
           children: [
             const Icon(Icons.volunteer_activism, color: AppColors.primary),
             const SizedBox(width: 12),
-            Expanded(child: Text(s['foundTitle']!, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))),
+            Expanded(
+              child: Text(
+                s['foundTitle']!,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ],
         ),
         content: Text(s['foundBody']!, style: const TextStyle(height: 1.6)),
         actions: [
           ElevatedButton(
             onPressed: () => Navigator.pop(context),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
             child: Text(s['understood']!),
           ),
         ],
@@ -497,14 +666,50 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   void _showFaqDialog(String question, String answer) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(question, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 16)),
-        content: Text(answer, style: const TextStyle(height: 1.6)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(s['understood']!)),
-        ],
-      ),
+      builder: (_) {
+        final screenWidth = MediaQuery.of(context).size.width;
+        final dialogWidth = screenWidth < 520 ? screenWidth - 24 : 460.0;
+
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: dialogWidth),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    question,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(answer, style: const TextStyle(height: 1.6)),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(s['understood']!),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -516,11 +721,23 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
     );
   }
 
+  void _applyLanguage(String lang) {
+    setState(() {
+      _lang = lang;
+      _selectedDistrict = '';
+      _selectedSector = '';
+      _selectedType = '';
+      _selectedStatus = '';
+    });
+  }
+
   // ─── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final displayItems = _hasSearched ? _searchResults : _recentItems;
+    final displayItems = _hasSearched
+        ? _searchResults
+        : _itemsForActiveMode(_recentItems);
     final visible = displayItems.take(_visibleCount).toList();
     final mediaQuery = MediaQuery.of(context);
     final scale = _portalScale(context);
@@ -537,30 +754,45 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1200),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(_isPhoneWidth(context) ? 14 : 20, _isPhoneWidth(context) ? 20 : 28, _isPhoneWidth(context) ? 14 : 20, 0),
+                    padding: EdgeInsets.fromLTRB(
+                      _isPhoneWidth(context) ? 14 : 20,
+                      _isPhoneWidth(context) ? 20 : 28,
+                      _isPhoneWidth(context) ? 14 : 20,
+                      0,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildHero(),
                         SizedBox(height: _isPhoneWidth(context) ? 20 : 28),
-                        LayoutBuilder(builder: (ctx, constraints) {
-                          final isWide = constraints.maxWidth > 760;
-                          if (isWide) {
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                        LayoutBuilder(
+                          builder: (ctx, constraints) {
+                            final isWide = constraints.maxWidth > 760;
+                            if (isWide) {
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 7,
+                                    child: _buildLeftColumn(
+                                      visible,
+                                      displayItems.length,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 28),
+                                  SizedBox(width: 280, child: _buildSidebar()),
+                                ],
+                              );
+                            }
+                            return Column(
                               children: [
-                                Expanded(flex: 7, child: _buildLeftColumn(visible, displayItems.length)),
-                                const SizedBox(width: 28),
-                                SizedBox(width: 280, child: _buildSidebar()),
+                                _buildLeftColumn(visible, displayItems.length),
+                                const SizedBox(height: 28),
+                                _buildSidebar(),
                               ],
                             );
-                          }
-                          return Column(children: [
-                            _buildLeftColumn(visible, displayItems.length),
-                            const SizedBox(height: 28),
-                            _buildSidebar(),
-                          ]);
-                        }),
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -589,22 +821,63 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.find_in_page, color: AppColors.accent, size: isVeryNarrow ? 24 : 28),
+          Icon(
+            Icons.find_in_page,
+            color: AppColors.accent,
+            size: isVeryNarrow ? 24 : 28,
+          ),
           SizedBox(width: isVeryNarrow ? 8 : 10),
           Flexible(
             child: Text(
               isNarrow ? 'Lost & Found - RW' : s['title']!,
-              style: TextStyle(fontSize: _sp(context, isVeryNarrow ? 15 : 17, min: 14), fontWeight: FontWeight.bold, color: Colors.white),
+              style: TextStyle(
+                fontSize: _sp(context, isVeryNarrow ? 15 : 17, min: 14),
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
       ),
       actions: [
-        if (!isNarrow) ...[
-          _buildLangDropdown(),
-          const SizedBox(width: 8),
-        ],
+        if (!isNarrow) ...[_buildLangDropdown(), const SizedBox(width: 8)],
+        if (isNarrow)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Material(
+              color: Colors.white.withAlpha(18),
+              borderRadius: BorderRadius.circular(10),
+              child: PopupMenuButton<String>(
+                tooltip: 'Language',
+                initialValue: _lang,
+                color: Colors.white,
+                onSelected: _applyLanguage,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                icon: const Icon(Icons.language, size: 20, color: Colors.white),
+                itemBuilder: (context) => _kStrings.keys.map((lang) {
+                  return PopupMenuItem<String>(
+                    value: lang,
+                    child: Row(
+                      children: [
+                        Icon(
+                          _lang == lang ? Icons.check_circle : Icons.language,
+                          size: 16,
+                          color: _lang == lang
+                              ? AppColors.primary
+                              : Colors.grey[700],
+                        ),
+                        const SizedBox(width: 8),
+                        Text(lang, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
         if (isNarrow)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
@@ -616,7 +889,11 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                 borderRadius: BorderRadius.circular(10),
                 child: const Padding(
                   padding: EdgeInsets.all(10),
-                  child: Icon(Icons.add_circle_outline, size: 20, color: Color(0xFF1C2B36)),
+                  child: Icon(
+                    Icons.add_circle_outline,
+                    size: 20,
+                    color: Color(0xFF1C2B36),
+                  ),
                 ),
               ),
             ),
@@ -627,12 +904,20 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
             child: ElevatedButton.icon(
               onPressed: _showSubmitHelpDialog,
               icon: const Icon(Icons.add_circle_outline, size: 18),
-              label: Text(s['submitClaim']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              label: Text(
+                s['submitClaim']!,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.accent,
                 foregroundColor: const Color(0xFF1C2B36),
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
             ),
@@ -649,17 +934,7 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
         dropdownColor: AppColors.primary,
         icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white70),
         style: const TextStyle(color: Colors.white, fontSize: 13),
-        onChanged: (v) {
-          if (v != null) {
-            setState(() {
-              _lang = v;
-              _selectedDistrict = '';
-              _selectedSector = '';
-              _selectedType = '';
-              _selectedStatus = '';
-            });
-          }
-        },
+        onChanged: (v) => v != null ? _applyLanguage(v) : null,
         items: _kStrings.keys.map((lang) {
           return DropdownMenuItem<String>(
             value: lang,
@@ -680,11 +955,28 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   // ─── Hero ─────────────────────────────────────────────────────────────────
 
   Widget _buildHero() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(s['welcome']!, style: TextStyle(fontSize: _sp(context, 28, min: 22), fontWeight: FontWeight.w800, color: AppColors.primary, height: 1.2)),
-      const SizedBox(height: 8),
-      Text(s['subtitle']!, style: TextStyle(fontSize: _sp(context, 16, min: 13), color: Colors.grey[700])),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          s['welcome']!,
+          style: TextStyle(
+            fontSize: _sp(context, 28, min: 22),
+            fontWeight: FontWeight.w800,
+            color: AppColors.primary,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          s['subtitle']!,
+          style: TextStyle(
+            fontSize: _sp(context, 16, min: 13),
+            color: Colors.grey[700],
+          ),
+        ),
+      ],
+    );
   }
 
   // ─── Left Column: search box + grid ──────────────────────────────────────
@@ -700,22 +992,42 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s['recentTitle']!, style: TextStyle(fontSize: _sp(context, 20, min: 17), fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                  Text(
+                    s['recentTitle']!,
+                    style: TextStyle(
+                      fontSize: _sp(context, 20, min: 17),
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     '${s['showing']!} ${visible.length} ${s['of']!} $total ${s['results']!}',
-                    style: TextStyle(color: Colors.grey[600], fontSize: _sp(context, 13, min: 11)),
+                    style: TextStyle(
+                      color: Colors.grey[600],
+                      fontSize: _sp(context, 13, min: 11),
+                    ),
                   ),
                 ],
               )
             : Row(
                 children: [
                   Expanded(
-                    child: Text(s['recentTitle']!, style: TextStyle(fontSize: _sp(context, 20, min: 18), fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                    child: Text(
+                      s['recentTitle']!,
+                      style: TextStyle(
+                        fontSize: _sp(context, 20, min: 18),
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                   ),
                   Text(
                     '${s['showing']!} ${visible.length} ${s['of']!} $total ${s['results']!}',
-                    style: TextStyle(color: Colors.grey[600], fontSize: _sp(context, 13, min: 12)),
+                    style: TextStyle(
+                      color: Colors.grey[600],
+                      fontSize: _sp(context, 13, min: 12),
+                    ),
                   ),
                 ],
               ),
@@ -726,23 +1038,34 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                 child: Center(child: CircularProgressIndicator()),
               )
             : visible.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: Text(s['noResults']!, style: TextStyle(color: Colors.grey[600], fontSize: 16))),
-                  )
-                : _buildGrid(visible),
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: Text(
+                    s['noResults']!,
+                    style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                  ),
+                ),
+              )
+            : _buildGrid(visible),
         const SizedBox(height: 20),
         if (!_loading && visible.length < total)
           Center(
             child: OutlinedButton.icon(
-              onPressed: () => setState(() => _visibleCount = _visibleCount + _pageSize),
+              onPressed: () =>
+                  setState(() => _visibleCount = _visibleCount + _pageSize),
               icon: const Icon(Icons.expand_more),
               label: Text(s['loadMore']!),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
               ),
             ),
           ),
@@ -766,66 +1089,187 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
         children: [
           Padding(
             padding: EdgeInsets.all(compact ? 14 : 18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  ChoiceChip(
-                    label: Text(s['docSearch']!),
-                    selected: _searchMode == 'document',
-                    onSelected: (_) => setState(() => _searchMode = 'document'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    ChoiceChip(
+                      label: Text(s['allSearch']!),
+                      selected: _searchMode == 'all',
+                      onSelected: (_) => _switchSearchMode('all'),
+                    ),
+                    ChoiceChip(
+                      label: Text(s['docSearch']!),
+                      selected: _searchMode == 'document',
+                      onSelected: (_) => _switchSearchMode('document'),
+                    ),
+                    ChoiceChip(
+                      label: Text(s['generalSearch']!),
+                      selected: _searchMode == 'general',
+                      onSelected: (_) => _switchSearchMode('general'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                // Search input + button
+                LayoutBuilder(
+                  builder: (ctx, c) {
+                    final isNarrow = c.maxWidth < 420;
+                    return isNarrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildSearchField(),
+                              const SizedBox(height: 10),
+                              _buildSearchButton(fullWidth: true),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: _buildSearchField()),
+                              const SizedBox(width: 10),
+                              _buildSearchButton(),
+                            ],
+                          );
+                  },
+                ),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (ctx, c) {
+                    final useSingleRow = c.maxWidth >= 760;
+                    final denseDesktop = c.maxWidth < 980;
+                    final filterWidgets = [
+                      _buildFilterChip(
+                        label: s['districtLbl']!,
+                        value: _selectedDistrict.isEmpty
+                            ? _allDistrictsLabel
+                            : _selectedDistrict,
+                        dense: denseDesktop,
+                        options: [
+                          _allDistrictsLabel,
+                          ...kRwandaDistricts.keys.toList()..sort(),
+                        ],
+                        onChanged: (v) {
+                          setState(() {
+                            _selectedDistrict = (v == _allDistrictsLabel)
+                                ? ''
+                                : (v ?? '');
+                            _selectedSector = '';
+                          });
+                        },
+                      ),
+                      _buildFilterChip(
+                        label: s['sectorLbl']!,
+                        value: _selectedSector.isEmpty
+                            ? _allSectorsLabel
+                            : _selectedSector,
+                        dense: denseDesktop,
+                        options: [_allSectorsLabel, ..._sectorOptions],
+                        onChanged: (v) {
+                          setState(
+                            () => _selectedSector = (v == _allSectorsLabel)
+                                ? ''
+                                : (v ?? ''),
+                          );
+                        },
+                      ),
+                      _buildFilterChip(
+                        label: s['itemTypeLbl']!,
+                        value: _selectedType.isEmpty
+                            ? _allTypesLabel
+                            : _selectedType,
+                        dense: denseDesktop,
+                        options: [_allTypesLabel, ..._availableItemTypes],
+                        onChanged: (v) {
+                          setState(
+                            () => _selectedType = (v == _allTypesLabel)
+                                ? ''
+                                : (v ?? ''),
+                          );
+                        },
+                      ),
+                      _buildFilterChip(
+                        label: s['statusLbl']!,
+                        value: _selectedStatus.isEmpty
+                            ? _allStatusesLabel
+                            : _selectedStatus,
+                        dense: denseDesktop,
+                        options: [_allStatusesLabel, ..._kPublicStatuses],
+                        onChanged: (v) {
+                          setState(
+                            () => _selectedStatus = (v == _allStatusesLabel)
+                                ? ''
+                                : (v ?? ''),
+                          );
+                        },
+                        labelBuilder: _publicStatusLabel,
+                      ),
+                    ];
+
+                    if (useSingleRow) {
+                      return Row(
+                        children: [
+                          for (var i = 0; i < filterWidgets.length; i++) ...[
+                            Expanded(child: filterWidgets[i]),
+                            if (i < filterWidgets.length - 1)
+                              SizedBox(width: denseDesktop ? 8 : 10),
+                          ],
+                        ],
+                      );
+                    }
+
+                    final filterWidth = ((c.maxWidth - 10) / 2).clamp(
+                      120.0,
+                      320.0,
+                    );
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: filterWidgets
+                          .map(
+                            (widget) =>
+                                SizedBox(width: filterWidth, child: widget),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${s['foundItem']!} ',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
+                        ),
+                      ),
+                      TextSpan(
+                        text: s['submitHere']!,
+                        recognizer: _submitGestureRecognizer,
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                          decoration: TextDecoration.underline,
+                          fontSize: 14,
+                        ),
+                      ),
+                      TextSpan(
+                        text: s['foundItemSuffix']!,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
                   ),
-                  ChoiceChip(
-                    label: Text(s['generalSearch']!),
-                    selected: _searchMode == 'general',
-                    onSelected: (_) => setState(() => _searchMode = 'general'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              // Search input + button
-              LayoutBuilder(builder: (ctx, c) {
-                final isNarrow = c.maxWidth < 420;
-                return isNarrow
-                    ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _buildSearchField(),
-                        const SizedBox(height: 10),
-                        _buildSearchButton(fullWidth: true),
-                      ])
-                    : Row(children: [
-                        Expanded(child: _buildSearchField()),
-                        const SizedBox(width: 10),
-                        _buildSearchButton(),
-                      ]);
-              }),
-              const SizedBox(height: 14),
-              // Filters – wrap so they never overflow
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _buildFilterChip(label: s['districtLbl']!, value: _selectedDistrict.isEmpty ? _allDistrictsLabel : _selectedDistrict, options: [_allDistrictsLabel, ...kRwandaDistricts.keys.toList()..sort()], onChanged: (v) {
-                    setState(() { _selectedDistrict = (v == _allDistrictsLabel) ? '' : (v ?? ''); _selectedSector = ''; });
-                  }),
-                  _buildFilterChip(label: s['sectorLbl']!, value: _selectedSector.isEmpty ? _allSectorsLabel : _selectedSector, options: [_allSectorsLabel, ..._sectorOptions], onChanged: (v) {
-                    setState(() => _selectedSector = (v == _allSectorsLabel) ? '' : (v ?? ''));
-                  }),
-                  _buildFilterChip(label: s['itemTypeLbl']!, value: _selectedType.isEmpty ? _allTypesLabel : _selectedType, options: [_allTypesLabel, ..._kItemTypes], onChanged: (v) {
-                    setState(() => _selectedType = (v == _allTypesLabel) ? '' : (v ?? ''));
-                  }),
-                  _buildFilterChip(label: s['statusLbl']!, value: _selectedStatus.isEmpty ? _allStatusesLabel : _selectedStatus, options: [_allStatusesLabel, ..._kPublicStatuses], onChanged: (v) {
-                    setState(() => _selectedStatus = (v == _allStatusesLabel) ? '' : (v ?? ''));
-                  }),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: '${s['foundItem']!} ', style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-                TextSpan(text: s['submitHere']!, recognizer: _submitGestureRecognizer, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, decoration: TextDecoration.underline, fontSize: 14)),
-                TextSpan(text: s['foundItemSuffix']!, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
-              ])),
-            ]),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -833,6 +1277,7 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
   }
 
   Widget _buildSearchField() {
+    final compact = _isPhoneWidth(context);
     return TextField(
       controller: _searchController,
       onChanged: (value) {
@@ -845,11 +1290,19 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
       decoration: InputDecoration(
         hintText: _searchMode == 'general'
             ? s['searchHintGeneral']!
-            : s['searchHintDoc']!,
-        hintStyle: TextStyle(color: Colors.grey[500], fontSize: 14),
+            : (_searchMode == 'document'
+                  ? s['searchHintDoc']!
+                  : s['searchHintAll']!),
+        hintStyle: TextStyle(
+          color: Colors.grey[500],
+          fontSize: compact ? 12 : 14,
+        ),
         filled: true,
         fillColor: Colors.white,
-        contentPadding: EdgeInsets.symmetric(horizontal: _isPhoneWidth(context) ? 12 : 14, vertical: _isPhoneWidth(context) ? 12 : 14),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 14,
+          vertical: compact ? 10 : 14,
+        ),
         suffixIcon: _hasActiveQuery
             ? IconButton(
                 onPressed: () {
@@ -860,55 +1313,134 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                     _resetSearchState();
                   }
                 },
-                icon: const Icon(Icons.close),
+                icon: Icon(Icons.close, size: compact ? 18 : 20),
               )
             : null,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey[300]!)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey[300]!)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: Colors.grey[300]!),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: Colors.grey[300]!),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+        ),
+        isDense: compact,
       ),
     );
   }
 
   Widget _buildSearchButton({bool fullWidth = false}) {
+    final compact = _isPhoneWidth(context);
     return SizedBox(
-      height: _isPhoneWidth(context) ? 46 : 50,
-      width: fullWidth ? double.infinity : null,
+      height: compact ? 40 : 50,
+      width: fullWidth ? double.infinity : (compact ? 118 : null),
       child: ElevatedButton.icon(
         onPressed: _search,
-        icon: Icon(Icons.search, size: _sp(context, 20, min: 18)),
-        label: Text(s['searchBtn']!, style: TextStyle(fontWeight: FontWeight.bold, fontSize: _sp(context, 15, min: 13))),
+        icon: Icon(
+          Icons.search,
+          size: _sp(context, compact ? 16 : 20, min: 15),
+        ),
+        label: Text(
+          s['searchBtn']!,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: _sp(context, compact ? 12.5 : 15, min: 11.5),
+          ),
+        ),
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.accent,
           foregroundColor: const Color(0xFF1C2B36),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          padding: EdgeInsets.symmetric(horizontal: _isPhoneWidth(context) ? 16 : 24),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24),
+          visualDensity: compact
+              ? VisualDensity.compact
+              : VisualDensity.standard,
         ),
       ),
     );
   }
 
-  Widget _buildFilterChip({required String label, required String value, required List<String> options, required ValueChanged<String?> onChanged}) {
-    final compact = _isCompactPhoneWidth(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(label, style: TextStyle(color: Colors.grey[600], fontSize: _sp(context, 12, min: 11), fontWeight: FontWeight.w500)),
-      const SizedBox(height: 4),
-      Container(
-        height: 44,
-        constraints: BoxConstraints(minWidth: compact ? 112 : 120, maxWidth: compact ? 170 : 200),
-        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey[300]!)),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            value: options.contains(value) ? value : options.first,
-            icon: const Icon(Icons.keyboard_arrow_down, color: Colors.grey, size: 20),
-            items: options.map((o) => DropdownMenuItem(value: o, child: Text(o, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis))).toList(),
-            onChanged: onChanged,
+  Widget _buildFilterChip({
+    required String label,
+    required String value,
+    required List<String> options,
+    required ValueChanged<String?> onChanged,
+    bool dense = false,
+    String Function(String)? labelBuilder,
+  }) {
+    final compact = _isCompactPhoneWidth(context) || _isPhoneWidth(context);
+    final tight = compact || dense;
+    final selectedLabel = labelBuilder != null && options.contains(value)
+        ? labelBuilder(value)
+        : value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.grey[600],
+            fontSize: _sp(context, tight ? 10.5 : 12, min: 10),
+            fontWeight: FontWeight.w500,
           ),
         ),
-      ),
-    ]);
+        const SizedBox(height: 4),
+        Container(
+          height: tight ? 36 : 44,
+          constraints: BoxConstraints(
+            minWidth: compact ? 0 : 120,
+            maxWidth: double.infinity,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: tight ? 8 : 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.grey[300]!),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: options.contains(value) ? value : options.first,
+              icon: Icon(
+                Icons.keyboard_arrow_down,
+                color: Colors.grey,
+                size: tight ? 17 : 20,
+              ),
+              selectedItemBuilder: (_) => options.map((o) {
+                final display = labelBuilder != null ? labelBuilder(o) : o;
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    display == _allStatusesLabel
+                        ? display
+                        : (o == value ? selectedLabel : display),
+                    style: TextStyle(fontSize: tight ? 11 : 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              items: options.map((o) {
+                final display = labelBuilder != null ? labelBuilder(o) : o;
+                return DropdownMenuItem(
+                  value: o,
+                  child: Text(
+                    display,
+                    style: TextStyle(fontSize: tight ? 11 : 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // ─── Items Grid ───────────────────────────────────────────────────────────
@@ -921,11 +1453,11 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
           return GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 1,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              mainAxisExtent: 248,
+              mainAxisExtent: width < 380 ? 254 : 272,
             ),
             itemCount: items.length,
             itemBuilder: (_, i) => _buildItemCard(items[i]),
@@ -977,6 +1509,32 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
     return Icons.inventory_2;
   }
 
+  static List<Color> _gradientForType(String type) {
+    final palettes = <List<Color>>[
+      [
+        const Color(0x332D8CFF),
+        const Color(0x26FFD54F),
+        const Color(0x1FFF8A3D),
+      ],
+      [
+        const Color(0x2B4FC3F7),
+        const Color(0x2EFFC107),
+        const Color(0x24FF7043),
+      ],
+      [
+        const Color(0x304285F4),
+        const Color(0x26FFCA28),
+        const Color(0x22FB8C00),
+      ],
+    ];
+    final normalized = type.toUpperCase().trim();
+    final index = normalized.isEmpty
+        ? 0
+        : normalized.codeUnits.fold<int>(0, (sum, code) => sum + code) %
+              palettes.length;
+    return palettes[index];
+  }
+
   Widget _buildItemCard(Map<String, dynamic> item) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -989,7 +1547,7 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
         final description = item['description']?.toString().trim() ?? '';
         final submittedTo = item['pickup_point_name']?.toString().trim() ?? '';
         final foundAt = '${item['district'] ?? '–'}, ${item['sector'] ?? '–'}';
-        final mediaHeight = compact ? 116.0 : 136.0;
+        final mediaHeight = compact ? 102.0 : 136.0;
         final labelStyle = TextStyle(
           color: Colors.grey[600],
           fontSize: _sp(context, compact ? 8.8 : 9.6, min: 8.2),
@@ -1013,7 +1571,11 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                   child: Row(
                     children: [
                       if (icon != null) ...[
-                        Icon(icon, size: compact ? 11 : 12, color: Colors.grey[500]),
+                        Icon(
+                          icon,
+                          size: compact ? 11 : 12,
+                          color: Colors.grey[500],
+                        ),
                         const SizedBox(width: 4),
                       ],
                       Expanded(
@@ -1046,20 +1608,36 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.lightBlueFill, width: 1.5),
-            boxShadow: [BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 10, offset: const Offset(0, 4))],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(10),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 6 : 7),
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 10,
+                  vertical: compact ? 6 : 7,
+                ),
                 decoration: const BoxDecoration(
                   color: AppColors.lightBlueFill,
-                  borderRadius: BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(12),
+                    topRight: Radius.circular(12),
+                  ),
                 ),
                 child: Text(
                   '${s['ref']!}: ${item['reference_code']}',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary, fontSize: _sp(context, compact ? 10 : 11, min: 9)),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                    fontSize: _sp(context, compact ? 10 : 11, min: 9),
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -1073,19 +1651,30 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                         child: Image.network(
                           photoUrl,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(color: const Color(0xFFE8EEF2)),
+                          errorBuilder: (_, __, ___) =>
+                              Container(color: const Color(0xFFE8EEF2)),
                         ),
                       )
                     else
                       Container(
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: isSensitive
-                                ? const [Color(0xFFDCEEFF), Color(0xFFEEF6FB)]
-                                : const [Color(0xFFE5EFE9), Color(0xFFF1F7F3)],
-                          ),
+                          gradient: isSensitive
+                              ? RadialGradient(
+                                  center: const Alignment(-0.25, -0.35),
+                                  radius: 1.15,
+                                  colors: _gradientForType(
+                                    '${item['item_type'] ?? ''}',
+                                  ),
+                                  stops: const [0.12, 0.56, 1.0],
+                                )
+                              : const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFFE5EFE9),
+                                    Color(0xFFF1F7F3),
+                                  ],
+                                ),
                         ),
                         child: Center(
                           child: Icon(
@@ -1122,10 +1711,14 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                           border: Border.all(color: Colors.white.withAlpha(40)),
                         ),
                         child: Text(
-                          '${item['status'] ?? '-'}',
+                          _publicStatusLabel(item['status']?.toString()),
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: _sp(context, compact ? 8.8 : 9.6, min: 8.2),
+                            fontSize: _sp(
+                              context,
+                              compact ? 8.2 : 9.0,
+                              min: 7.8,
+                            ),
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1148,18 +1741,33 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: _sp(context, compact ? 12.5 : 13.5, min: 11),
-                                    shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+                                    fontSize: _sp(
+                                      context,
+                                      compact ? 12.5 : 13.5,
+                                      min: 11,
+                                    ),
+                                    shadows: const [
+                                      Shadow(
+                                        color: Colors.black54,
+                                        blurRadius: 6,
+                                      ),
+                                    ],
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  _formatItemType(item['item_type']?.toString()),
+                                  _formatItemType(
+                                    item['item_type']?.toString(),
+                                  ),
                                   style: TextStyle(
                                     color: Colors.white.withAlpha(230),
-                                    fontSize: _sp(context, compact ? 9.5 : 10.5, min: 8.8),
+                                    fontSize: _sp(
+                                      context,
+                                      compact ? 9.5 : 10.5,
+                                      min: 8.8,
+                                    ),
                                     fontWeight: FontWeight.w600,
                                   ),
                                   maxLines: 1,
@@ -1177,13 +1785,19 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                             decoration: BoxDecoration(
                               color: Colors.black.withAlpha(135),
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Colors.white.withAlpha(35)),
+                              border: Border.all(
+                                color: Colors.white.withAlpha(35),
+                              ),
                             ),
                             child: Text(
                               '${item['found_date'] ?? '–'}',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: _sp(context, compact ? 8.6 : 9.3, min: 8),
+                                fontSize: _sp(
+                                  context,
+                                  compact ? 8.6 : 9.3,
+                                  min: 8,
+                                ),
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1196,12 +1810,20 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
               ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(compact ? 8 : 10, compact ? 8 : 10, compact ? 8 : 10, 4),
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 8 : 10,
+                    compact ? 8 : 10,
+                    compact ? 8 : 10,
+                    4,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 8, vertical: compact ? 7 : 8),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 7 : 8,
+                          vertical: compact ? 7 : 8,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF7FAFC),
                           borderRadius: BorderRadius.circular(10),
@@ -1209,12 +1831,32 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                         ),
                         child: Column(
                           children: [
-                            detailRow('Found At', foundAt, icon: Icons.place_outlined),
-                            detailRow('Submitted', submittedTo, icon: Icons.storefront_outlined),
-                            if (isSensitive && (item['document_number']?.toString().isNotEmpty ?? false))
-                              detailRow('Document', '${item['document_number']}', icon: Icons.badge_outlined),
-                            if (description.isNotEmpty)
-                              detailRow('Description', description, icon: Icons.notes_outlined),
+                            detailRow(
+                              'Found At',
+                              foundAt,
+                              icon: Icons.place_outlined,
+                            ),
+                            detailRow(
+                              'Submitted',
+                              submittedTo,
+                              icon: Icons.storefront_outlined,
+                            ),
+                            if (isSensitive &&
+                                (item['document_number']
+                                        ?.toString()
+                                        .isNotEmpty ??
+                                    false))
+                              detailRow(
+                                'Document',
+                                '${item['document_number']}',
+                                icon: Icons.badge_outlined,
+                              ),
+                            if (!compact && description.isNotEmpty)
+                              detailRow(
+                                'Description',
+                                description,
+                                icon: Icons.notes_outlined,
+                              ),
                           ],
                         ),
                       ),
@@ -1224,17 +1866,30 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
                 ),
               ),
               Padding(
-                padding: EdgeInsets.fromLTRB(compact ? 8 : 10, 0, compact ? 8 : 10, compact ? 8 : 10),
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 8 : 10,
+                  0,
+                  compact ? 8 : 10,
+                  compact ? 8 : 10,
+                ),
                 child: ElevatedButton(
                   onPressed: () => _showCaseDetails(item),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.accent,
                     foregroundColor: const Color(0xFF1C2B36),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     elevation: 0,
                     padding: EdgeInsets.symmetric(vertical: compact ? 8 : 10),
                   ),
-                  child: Text(s['viewDetails']!, style: TextStyle(fontWeight: FontWeight.bold, fontSize: _sp(context, compact ? 12 : 13, min: 11))),
+                  child: Text(
+                    s['viewDetails']!,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: _sp(context, compact ? 12 : 13, min: 11),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1248,63 +1903,111 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
 
   Widget _buildSidebar() {
     final faqAnswers = {
-      s['faq1Q']!: 'Search for your item using your document number or reference code. Once found, click "View Details" and submit a claim. You will receive an OTP on your phone to verify your identity. After verification, your claim is reviewed and you can collect the item from the designated pickup point.',
-      s['faq2Q']!: 'Any item found and registered by staff can be claimed. This includes sensitive documents (National ID, Passport, Driving Licence, Bank Card, Student Card) as well as general items (wallets, bags, phones, glasses, keys, and others). All items require identity verification before release.',
-      s['faq3Q']!: 'Items are held at the designated pickup office for up to 90 days. If unclaimed after 90 days, the case is archived and the item may be disposed of or transferred to a central secure storage facility as per national policy.',
+      s['faq1Q']!:
+          'Search for your item using your document number or reference code. Once found, click "View Details" and submit a claim. You will receive an OTP on your phone to verify your identity. After verification, your claim is reviewed and you can collect the item from the designated pickup point.',
+      s['faq2Q']!:
+          'Any item found and registered by staff can be claimed. This includes sensitive documents (National ID, Passport, Driving Licence, Bank Card, Student Card) as well as general items (wallets, bags, phones, glasses, keys, and others). All items require identity verification before release.',
+      s['faq3Q']!:
+          'Items are held at the designated pickup office for up to 90 days. If unclaimed after 90 days, the case is archived and the item may be disposed of or transferred to a central secure storage facility as per national policy.',
     };
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      // How It Works
-      _sideCard(
-        title: s['howItWorks']!,
-        child: Column(children: [
-          _stepRow(Icons.search, s['step1']!),
-          _stepArrow(),
-          _stepRow(Icons.phone_android, s['step2']!),
-          _stepArrow(),
-          _stepRow(Icons.check_circle_outline, s['step3']!),
-        ]),
-      ),
-      const SizedBox(height: 20),
-      // FAQ
-      _sideCard(
-        title: s['faqTitle']!,
-        child: Column(children: faqAnswers.entries.map((e) {
-          return InkWell(
-            onTap: () => _showFaqDialog(e.key, e.value),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(children: [
-                Expanded(child: Text(e.key, style: const TextStyle(color: AppColors.primary, fontSize: 14))),
-                const Icon(Icons.chevron_right, color: AppColors.primary, size: 20),
-              ]),
-            ),
-          );
-        }).toList()),
-      ),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // How It Works
+        _sideCard(
+          title: s['howItWorks']!,
+          child: Column(
+            children: [
+              _stepRow(Icons.search, s['step1']!),
+              _stepArrow(),
+              _stepRow(Icons.phone_android, s['step2']!),
+              _stepArrow(),
+              _stepRow(Icons.check_circle_outline, s['step3']!),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        // FAQ
+        _sideCard(
+          title: s['faqTitle']!,
+          child: Column(
+            children: faqAnswers.entries.map((e) {
+              return InkWell(
+                onTap: () => _showFaqDialog(e.key, e.value),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          e.key,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _sideCard({required String title, required Widget child}) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(_isPhoneWidth(context) ? 14 : 18),
-      decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: _sp(context, 16, min: 14), color: AppColors.primary)),
-        const SizedBox(height: 14),
-        child,
-      ]),
+      decoration: BoxDecoration(
+        color: AppColors.lightBlueFill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: _sp(context, 16, min: 14),
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
     );
   }
 
   Widget _stepRow(IconData icon, String text) {
-    return Row(children: [
-      Icon(icon, size: _sp(context, 28, min: 22), color: AppColors.primary),
-      const SizedBox(width: 12),
-      Expanded(child: Text(text, style: TextStyle(color: Colors.grey[800], fontSize: _sp(context, 13, min: 12), height: 1.4))),
-    ]);
+    return Row(
+      children: [
+        Icon(icon, size: _sp(context, 28, min: 22), color: AppColors.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: Colors.grey[800],
+              fontSize: _sp(context, 13, min: 12),
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _stepArrow() {
@@ -1320,21 +2023,45 @@ class _PublicPortalState extends State<PublicPortal> with SingleTickerProviderSt
     return Container(
       width: double.infinity,
       color: AppColors.lightBlueFill,
-      padding: EdgeInsets.symmetric(vertical: _isPhoneWidth(context) ? 20 : 28, horizontal: _isPhoneWidth(context) ? 16 : 28),
+      padding: EdgeInsets.symmetric(
+        vertical: _isPhoneWidth(context) ? 20 : 28,
+        horizontal: _isPhoneWidth(context) ? 16 : 28,
+      ),
       child: Wrap(
         alignment: WrapAlignment.center,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 20,
         runSpacing: 12,
         children: [
-          Icon(Icons.lock, size: _sp(context, 48, min: 36), color: AppColors.primary),
+          Icon(
+            Icons.lock,
+            size: _sp(context, 48, min: 36),
+            color: AppColors.primary,
+          ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s['secureTitle']!, style: TextStyle(fontWeight: FontWeight.bold, fontSize: _sp(context, 18, min: 15), color: AppColors.primary)),
-              const SizedBox(height: 6),
-              Text(s['secureBody']!, style: TextStyle(color: AppColors.textPrimary, fontSize: _sp(context, 14, min: 12), height: 1.5)),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s['secureTitle']!,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: _sp(context, 18, min: 15),
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  s['secureBody']!,
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: _sp(context, 14, min: 12),
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1358,19 +2085,31 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   final _phoneCtrl = TextEditingController();
   final _documentCtrl = TextEditingController();
   final _proofCtrl = TextEditingController();
+  final _passportExpiryCtrl = TextEditingController();
+  final _bankAccountCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   bool _busy = false;
   int? _claimId;
   String? _errorMsg;
   String? _nextStatus;
+  final Set<String> _drivingCategories = {};
 
-  Map<String, String> get s => (_kStrings[widget.lang] ?? _kStrings['English (EN)'])!;
+  Map<String, String> get s =>
+      (_kStrings[widget.lang] ?? _kStrings['English (EN)'])!;
 
   bool get _isSensitive {
     final category = widget.item['category']?.toString().toUpperCase();
     final itemType = widget.item['item_type']?.toString().toUpperCase() ?? '';
-    return category == 'SENSITIVE_DOCUMENT' || _kSensitivePublicItemTypes.contains(itemType);
+    return category == 'SENSITIVE_DOCUMENT' ||
+        _kSensitivePublicItemTypes.contains(itemType);
   }
+
+  String get _itemType =>
+      widget.item['item_type']?.toString().toUpperCase() ?? '';
+
+  bool get _requiresOtp => _itemType == 'NATIONAL_ID';
+
+  int get _finalStepIndex => _requiresOtp ? 3 : 2;
 
   String get _photoUrl {
     final auth = context.read<AuthController>();
@@ -1387,7 +2126,11 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     }
     return normalized
         .split(' ')
-        .map((part) => part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+        .map(
+          (part) => part.isEmpty
+              ? part
+              : '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+        )
         .join(' ');
   }
 
@@ -1397,38 +2140,70 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     _phoneCtrl.dispose();
     _documentCtrl.dispose();
     _proofCtrl.dispose();
+    _passportExpiryCtrl.dispose();
+    _bankAccountCtrl.dispose();
     _otpCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submitClaim() async {
     setState(() => _errorMsg = null);
-    if (_nameCtrl.text.trim().isEmpty || _phoneCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Name and phone are required.');
+    if (_nameCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Name is required.');
       return;
     }
-    if (_isSensitive && _documentCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Document number is required for this claim.');
+    if (!_isSensitive && _phoneCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Phone is required.');
       return;
     }
     setState(() => _busy = true);
     try {
-      final res = await context.read<AuthController>().apiService.client.post<Map<String, dynamic>>(
-        '/public/cases/${widget.item['id']}/claim',
-        data: {
-          'claimer_name': _nameCtrl.text.trim(),
-          'claimer_phone': _phoneCtrl.text.trim(),
-          'proof_answers': {
-            if (_proofCtrl.text.trim().isNotEmpty) 'details': _proofCtrl.text.trim(),
-            if (_isSensitive) 'document_number': _documentCtrl.text.trim(),
-          }
-        },
-      );
+      final proofAnswers = <String, dynamic>{};
+      if (!_isSensitive) {
+        if (_proofCtrl.text.trim().isNotEmpty) {
+          proofAnswers['details'] = _proofCtrl.text.trim();
+        }
+      } else {
+        proofAnswers['document_number'] = _documentCtrl.text.trim();
+        switch (_itemType) {
+          case 'PASSPORT':
+            proofAnswers['expiry_date'] = _passportExpiryCtrl.text.trim();
+            break;
+          case 'BANK_CARD':
+            proofAnswers['bank_account_number'] = _bankAccountCtrl.text.trim();
+            break;
+          case 'DRIVING_LICENCE':
+            proofAnswers['categories'] = _drivingCategories.toList()..sort();
+            break;
+          default:
+            break;
+        }
+      }
+
+      final res = await context
+          .read<AuthController>()
+          .apiService
+          .client
+          .post<Map<String, dynamic>>(
+            '/public/cases/${widget.item['id']}/claim',
+            data: {
+              'claimer_name': _nameCtrl.text.trim(),
+              if (!_isSensitive) 'claimer_phone': _phoneCtrl.text.trim(),
+              'proof_answers': proofAnswers,
+            },
+          );
       final claimId = res.data?['claim_id'] as int?;
       _nextStatus = res.data?['case_status']?.toString();
-      if (claimId != null) setState(() { _claimId = claimId; _step = 2; });
+      if (claimId != null) {
+        setState(() {
+          _claimId = claimId;
+          _step = (res.data?['requires_otp'] == true) ? 2 : _finalStepIndex;
+        });
+      }
     } on DioException catch (e) {
-      final msg = (e.response?.data is Map) ? (e.response!.data['message'] ?? 'Claim failed') : 'Claim failed';
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Claim failed')
+          : 'Claim failed';
       if (mounted) setState(() => _errorMsg = msg.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1439,14 +2214,20 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     setState(() => _errorMsg = null);
     setState(() => _busy = true);
     try {
-      final res = await context.read<AuthController>().apiService.client.post<Map<String, dynamic>>(
-        '/public/otp/verify',
-        data: {'claim_id': _claimId, 'phone': _phoneCtrl.text.trim(), 'code': _otpCtrl.text.trim()},
-      );
+      final res = await context
+          .read<AuthController>()
+          .apiService
+          .client
+          .post<Map<String, dynamic>>(
+            '/public/otp/verify',
+            data: {'claim_id': _claimId, 'code': _otpCtrl.text.trim()},
+          );
       _nextStatus = res.data?['next_status']?.toString();
       setState(() => _step = 3);
     } on DioException catch (e) {
-      final msg = (e.response?.data is Map) ? (e.response!.data['message'] ?? 'OTP failed') : 'OTP failed';
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'OTP failed')
+          : 'OTP failed';
       if (mounted) setState(() => _errorMsg = msg.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1457,31 +2238,57 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final compact = screenWidth < 420;
+    final otpStep = _requiresOtp ? 2 : -1;
+    final nextStep = _finalStepIndex;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24, vertical: compact ? 12 : 24),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 24,
+        vertical: compact ? 12 : 24,
+      ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 480, maxHeight: MediaQuery.of(context).size.height * 0.88),
+        constraints: BoxConstraints(
+          maxWidth: 480,
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
         child: SingleChildScrollView(
           child: Padding(
             padding: EdgeInsets.all(compact ? 16 : 24),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(s['claimDialog_title']!, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: AppColors.primary))),
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-              ]),
-              const Divider(),
-              const SizedBox(height: 12),
-              // Step indicator
-              _buildStepIndicator(),
-              const SizedBox(height: 18),
-              // Step content
-              if (_step == 0) _buildStep0(),
-              if (_step == 1) _buildStep1(),
-              if (_step == 2) _buildStep2(),
-              if (_step == 3) _buildStep3(),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        s['claimDialog_title']!,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                const SizedBox(height: 12),
+                // Step indicator
+                _buildStepIndicator(),
+                const SizedBox(height: 18),
+                // Step content
+                if (_step == 0) _buildStep0(),
+                if (_step == 1) _buildStep1(),
+                if (_step == otpStep) _buildStep2(),
+                if (_step == nextStep) _buildStep3(),
+              ],
+            ),
           ),
         ),
       ),
@@ -1489,7 +2296,14 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   Widget _buildStepIndicator() {
-    final steps = [s['claimDialog_title']!, s['claimForm_title']!, s['otpTitle']!, s['nextStep']!];
+    final steps = _requiresOtp
+        ? [
+            s['claimDialog_title']!,
+            s['claimForm_title']!,
+            s['otpTitle']!,
+            s['nextStep']!,
+          ]
+        : [s['claimDialog_title']!, s['claimForm_title']!, s['nextStep']!];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -1501,14 +2315,51 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
             children: [
               SizedBox(
                 width: 78,
-                child: Column(children: [
-                  CircleAvatar(radius: 13, backgroundColor: done ? AppColors.success : (active ? AppColors.primary : Colors.grey[300]), child: done ? const Icon(Icons.check, size: 14, color: Colors.white) : Text('${e.key + 1}', style: TextStyle(color: active ? Colors.white : Colors.grey[600], fontSize: 11, fontWeight: FontWeight.bold))),
-                  const SizedBox(height: 4),
-                  Text(e.value, style: TextStyle(fontSize: 9, color: active ? AppColors.primary : Colors.grey[500], fontWeight: active ? FontWeight.bold : FontWeight.normal), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ]),
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      radius: 13,
+                      backgroundColor: done
+                          ? AppColors.success
+                          : (active ? AppColors.primary : Colors.grey[300]),
+                      child: done
+                          ? const Icon(
+                              Icons.check,
+                              size: 14,
+                              color: Colors.white,
+                            )
+                          : Text(
+                              '${e.key + 1}',
+                              style: TextStyle(
+                                color: active ? Colors.white : Colors.grey[600],
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      e.value,
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: active ? AppColors.primary : Colors.grey[500],
+                        fontWeight: active
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
               if (e.key < steps.length - 1)
-                Container(height: 2, width: 16, color: e.key < _step ? AppColors.success : Colors.grey[300]),
+                Container(
+                  height: 2,
+                  width: 16,
+                  color: e.key < _step ? AppColors.success : Colors.grey[300],
+                ),
             ],
           );
         }).toList(),
@@ -1522,163 +2373,395 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
         ? item['title'].toString().trim()
         : _displayItemType(item['item_type']?.toString());
     final description = item['description']?.toString().trim() ?? '';
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (!_isSensitive && _photoUrl.isNotEmpty) ...[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            _photoUrl,
-            height: 170,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_isSensitive && _photoUrl.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              _photoUrl,
+              height: 170,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        _infoRow(
+          Icons.tag,
+          '${s['claimDialog_subtitle']!}: ${item['reference_code']}',
+        ),
+        _infoRow(
+          _isSensitive
+              ? _PublicPortalState._iconForType(item['item_type'] ?? '')
+              : Icons.inventory_2_outlined,
+          'Item: $title',
+        ),
+        _infoRow(
+          Icons.category,
+          'Type: ${item['item_type'].toString().toLowerCase().replaceAll('_', ' ')}',
+        ),
+        if (description.isNotEmpty)
+          _infoRow(Icons.description_outlined, 'Description: $description'),
+        if (_isSensitive &&
+            (item['document_number']?.toString().isNotEmpty ?? false))
+          _infoRow(
+            Icons.badge_outlined,
+            'Document: ${item['document_number']}',
+          ),
+        _infoRow(
+          Icons.location_on,
+          'Location: ${item['district']}, ${item['sector']}',
+        ),
+        if ((item['pickup_point_name']?.toString().isNotEmpty ?? false))
+          _infoRow(
+            Icons.storefront_outlined,
+            'Submitted To: ${item['pickup_point_name']}',
+          ),
+        _infoRow(
+          Icons.info_outline,
+          'Status: ${_publicStatusLabel(item['status']?.toString())}',
+        ),
+        _infoRow(Icons.calendar_today, 'Found: ${item['found_date'] ?? '–'}'),
+        const SizedBox(height: 20),
+        ElevatedButton(
+          onPressed: () => setState(() => _step = 1),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.accent,
+            foregroundColor: const Color(0xFF1C2B36),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          child: Text(
+            s['claimDialog_cta']!,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
         ),
-        const SizedBox(height: 16),
       ],
-      _infoRow(Icons.tag, '${s['claimDialog_subtitle']!}: ${item['reference_code']}'),
-      _infoRow(_isSensitive ? _PublicPortalState._iconForType(item['item_type'] ?? '') : Icons.inventory_2_outlined, 'Item: $title'),
-      _infoRow(Icons.category, 'Type: ${item['item_type'].toString().toLowerCase().replaceAll('_', ' ')}'),
-      if (description.isNotEmpty)
-        _infoRow(Icons.description_outlined, 'Description: $description'),
-      if (_isSensitive && (item['document_number']?.toString().isNotEmpty ?? false))
-        _infoRow(Icons.badge_outlined, 'Document: ${item['document_number']}'),
-      _infoRow(Icons.location_on, 'Location: ${item['district']}, ${item['sector']}'),
-      if ((item['pickup_point_name']?.toString().isNotEmpty ?? false))
-        _infoRow(Icons.storefront_outlined, 'Submitted To: ${item['pickup_point_name']}'),
-      _infoRow(Icons.info_outline, 'Status: ${item['status'] ?? '-'}'),
-      _infoRow(Icons.calendar_today, 'Found: ${item['found_date'] ?? '–'}'),
-      const SizedBox(height: 20),
-      ElevatedButton(
-        onPressed: () => setState(() => _step = 1),
-        style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: const Color(0xFF1C2B36), padding: const EdgeInsets.symmetric(vertical: 14)),
-        child: Text(s['claimDialog_cta']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-      ),
-    ]);
+    );
   }
 
   Widget _buildStep1() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(s['claimForm_hint']!, style: TextStyle(color: Colors.grey[600], fontSize: 13, height: 1.5)),
-      const SizedBox(height: 16),
-      _field(s['claimForm_name']!, _nameCtrl),
-      const SizedBox(height: 12),
-      _field(s['claimForm_phone']!, _phoneCtrl, type: TextInputType.phone),
-      const SizedBox(height: 12),
-      if (_isSensitive) ...[
-        _field(s['claimForm_doc']!, _documentCtrl),
-        const SizedBox(height: 12),
-      ] else ...[
-        TextField(controller: _proofCtrl, maxLines: 3, decoration: InputDecoration(labelText: s['claimForm_proof']!)),
-        const SizedBox(height: 12),
-      ],
-      if (_errorMsg != null) Text(_errorMsg!, style: const TextStyle(color: Colors.red, fontSize: 13, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => _step = 0), child: Text(s['back']!)))),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton(
-              onPressed: _busy ? null : _submitClaim,
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: const Color(0xFF1C2B36)),
-              child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(s['claimForm_submit']!, overflow: TextOverflow.ellipsis),
+    final submitLabel = _requiresOtp
+        ? s['claimForm_submit']!
+        : s['submitClaim']!;
+    final claimHint = _requiresOtp
+        ? s['claimForm_hint']!
+        : (_isSensitive
+              ? 'Enter the document details that only the true owner should know.'
+              : (s['claimForm_hint_general'] ?? s['claimForm_hint']!));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          claimHint,
+          style: TextStyle(color: Colors.grey[600], fontSize: 13, height: 1.5),
+        ),
+        const SizedBox(height: 16),
+        _field(s['claimForm_name']!, _nameCtrl),
+        if (!_isSensitive) ...[
+          const SizedBox(height: 12),
+          _field(s['claimForm_phone']!, _phoneCtrl, type: TextInputType.phone),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _proofCtrl,
+            maxLines: 3,
+            decoration: InputDecoration(labelText: s['claimForm_proof']!),
+          ),
+          const SizedBox(height: 12),
+        ] else ...[
+          const SizedBox(height: 12),
+          _field(_documentFieldLabel(), _documentCtrl),
+          const SizedBox(height: 12),
+          if (_itemType == 'PASSPORT') ...[
+            _field('Passport Expiry Date (YYYY-MM-DD)', _passportExpiryCtrl),
+            const SizedBox(height: 12),
+          ],
+          if (_itemType == 'BANK_CARD') ...[
+            _field('Bank Account Number', _bankAccountCtrl),
+            const SizedBox(height: 12),
+          ],
+          if (_itemType == 'DRIVING_LICENCE') ...[
+            const Text(
+              'Licence Categories',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: ['A', 'B', 'C', 'D', 'E', 'F'].map((category) {
+                final selected = _drivingCategories.contains(category);
+                return FilterChip(
+                  selected: selected,
+                  label: Text(category),
+                  onSelected: (value) {
+                    setState(() {
+                      if (value) {
+                        _drivingCategories.add(category);
+                      } else {
+                        _drivingCategories.remove(category);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+        if (_errorMsg != null)
+          Text(
+            _errorMsg!,
+            style: const TextStyle(
+              color: Colors.red,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
             ),
           ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(() => _step = 0),
+                  child: Text(s['back']!),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: _busy ? null : _submitClaim,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: const Color(0xFF1C2B36),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(submitLabel, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ),
+          ],
         ),
-      ]),
-    ]);
+      ],
+    );
   }
 
   Widget _buildStep2() {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(s['otpHint']!, style: TextStyle(color: Colors.grey[600], fontSize: 13, height: 1.5)),
-      const SizedBox(height: 16),
-      _field(s['otpField']!, _otpCtrl, type: TextInputType.number),
-      const SizedBox(height: 12),
-      if (_errorMsg != null) Text(_errorMsg!, style: const TextStyle(color: Colors.red, fontSize: 13, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => _step = 1), child: Text(s['back']!)))),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton(
-              onPressed: _busy ? null : _verifyOtp,
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: const Color(0xFF1C2B36)),
-              child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(s['otpVerify']!, overflow: TextOverflow.ellipsis),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          s['otpHint']!,
+          style: TextStyle(color: Colors.grey[600], fontSize: 13, height: 1.5),
+        ),
+        const SizedBox(height: 16),
+        _field(s['otpField']!, _otpCtrl, type: TextInputType.number),
+        const SizedBox(height: 12),
+        if (_errorMsg != null)
+          Text(
+            _errorMsg!,
+            style: const TextStyle(
+              color: Colors.red,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
             ),
           ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(() => _step = 1),
+                  child: Text(s['back']!),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: _busy ? null : _verifyOtp,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: const Color(0xFF1C2B36),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(s['otpVerify']!, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ),
+          ],
         ),
-      ]),
-    ]);
+      ],
+    );
   }
 
   Widget _buildStep3() {
     final isEscalated = _nextStatus == 'ESCALATED';
     final isPickupReady = _nextStatus == 'READY_FOR_PICKUP';
     final pickup = widget.item['pickup_point_name'] ?? 'Assigned service desk';
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Center(
-        child: Icon(
-          isEscalated ? Icons.policy_outlined : (isPickupReady ? Icons.check_circle : Icons.fact_check_outlined),
-          color: isEscalated ? Colors.orange : AppColors.success,
-          size: 72,
-        ),
-      ),
-      const SizedBox(height: 12),
-      Center(
-        child: Text(
-          isEscalated ? s['reviewTitle']! : (isPickupReady ? s['successTitle']! : s['verifyTitle']!),
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Icon(
+            isEscalated
+                ? Icons.policy_outlined
+                : (isPickupReady
+                      ? Icons.check_circle
+                      : Icons.fact_check_outlined),
             color: isEscalated ? Colors.orange : AppColors.success,
+            size: 72,
           ),
-          textAlign: TextAlign.center,
         ),
-      ),
-      const SizedBox(height: 14),
-      Text(
-        isEscalated ? s['reviewBody']! : (isPickupReady ? s['successBody']! : s['verifyBody']!),
-        style: TextStyle(color: Colors.grey[700]),
-      ),
-      const SizedBox(height: 8),
-      if (!isEscalated && isPickupReady) ...[
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(10)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _infoRow(Icons.location_on, '${widget.item['district']}, ${widget.item['sector']}'),
-            _infoRow(Icons.business, pickup),
-          ]),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            isEscalated
+                ? s['reviewTitle']!
+                : (isPickupReady ? s['successTitle']! : s['verifyTitle']!),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: isEscalated ? Colors.orange : AppColors.success,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          isEscalated
+              ? s['reviewBody']!
+              : (isPickupReady ? s['successBody']! : s['verifyBody']!),
+          style: TextStyle(color: Colors.grey[700]),
         ),
         const SizedBox(height: 8),
-        Text(s['pickupNote']!, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontStyle: FontStyle.italic)),
-      ] else if (!isEscalated)
-        Text(s['verifyNote']!, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontStyle: FontStyle.italic))
-      else
-        Text(s['reviewNote']!, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontStyle: FontStyle.italic)),
-      const SizedBox(height: 20),
-      ElevatedButton(
-        onPressed: () => Navigator.pop(context),
-        style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
-        child: Text(s['done']!),
-      ),
-    ]);
+        if (!isEscalated && isPickupReady) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.lightBlueFill,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _infoRow(
+                  Icons.location_on,
+                  '${widget.item['district']}, ${widget.item['sector']}',
+                ),
+                _infoRow(Icons.business, pickup),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            s['pickupNote']!,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ] else if (!isEscalated)
+          Text(
+            s['verifyNote']!,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              fontStyle: FontStyle.italic,
+            ),
+          )
+        else
+          Text(
+            s['reviewNote']!,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        const SizedBox(height: 20),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          child: Text(s['done']!),
+        ),
+      ],
+    );
   }
 
   Widget _infoRow(IconData icon, String text) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, size: 18, color: AppColors.primary),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 14, color: AppColors.textPrimary))),
-      ]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _field(String label, TextEditingController ctrl, {TextInputType type = TextInputType.text}) {
-    return TextField(controller: ctrl, keyboardType: type, decoration: InputDecoration(labelText: label));
+  Widget _field(
+    String label,
+    TextEditingController ctrl, {
+    TextInputType type = TextInputType.text,
+  }) {
+    return TextField(
+      controller: ctrl,
+      keyboardType: type,
+      decoration: InputDecoration(labelText: label),
+    );
+  }
+
+  String _documentFieldLabel() {
+    switch (_itemType) {
+      case 'NATIONAL_ID':
+        return 'National ID Number';
+      case 'PASSPORT':
+        return 'Passport Number';
+      case 'DRIVING_LICENCE':
+        return 'Driving Licence Number';
+      case 'BANK_CARD':
+        return 'Card Number';
+      case 'STUDENT_CARD':
+        return 'Student Card Number';
+      default:
+        return s['claimForm_doc']!;
+    }
   }
 }

@@ -46,225 +46,203 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isNarrow = screenWidth < 680;
+    final size = MediaQuery.of(context).size;
+    
+    // Check if we are on a very small device (e.g., iPhone SE or small Android)
+    final bool isSmall = size.width < 380;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F6FA),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: isNarrow ? _buildNarrowCard(auth) : _buildWideCard(auth),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWideCard(AuthController auth) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withAlpha(18), blurRadius: 32, offset: const Offset(0, 8)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _buildHeroPanel()),
-              Expanded(child: _buildFormPanel(auth)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNarrowCard(AuthController auth) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withAlpha(18), blurRadius: 24, offset: const Offset(0, 6)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Column(children: [
-          _buildHeroPanel(compact: true),
-          _buildFormPanel(auth),
-        ]),
-      ),
-    );
-  }
-
-  Widget _buildHeroPanel({bool compact = false}) {
-    return Container(
-      padding: EdgeInsets.all(compact ? 28 : 40),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.primary, Color(0xFF27A69A)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(children: [
-            const Icon(Icons.find_in_page, color: Colors.white, size: 36),
-            const SizedBox(width: 12),
-            const Flexible(
-              child: Text('Rwanda\nLost & Found', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, height: 1.2)),
-            ),
-          ]),
-          const SizedBox(height: 20),
-          Text(
-            'Staff workflows, admin or supervisor approvals, and public claims all in one secure system.',
-            style: TextStyle(color: Colors.white.withAlpha(210), fontSize: 15, height: 1.5),
-          ),
-          const SizedBox(height: 32),
-          _featureBadge(Icons.badge, 'Secure OTP-Verified Claims'),
-          const SizedBox(height: 10),
-          _featureBadge(Icons.location_city, 'All 30 Rwanda Districts'),
-          const SizedBox(height: 10),
-          _featureBadge(Icons.public, 'Public + Staff + Admin/Supervisor Portal'),
-          if (!compact) ...[
-            const SizedBox(height: 40),
-            TextButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.public, color: Colors.white70, size: 18),
-              label: const Text('Open Public Portal', style: TextStyle(color: Colors.white70)),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _featureBadge(IconData icon, String text) {
-    return Row(children: [
-      Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(color: Colors.white.withAlpha(30), borderRadius: BorderRadius.circular(8)),
-        child: Icon(icon, color: Colors.white, size: 18),
-      ),
-      const SizedBox(width: 12),
-      Flexible(child: Text(text, style: TextStyle(color: Colors.white.withAlpha(230), fontSize: 13))),
-    ]);
-  }
-
-  Widget _buildFormPanel(AuthController auth) {
-    return Container(
-      padding: const EdgeInsets.all(40),
-      color: Colors.white,
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('Welcome back', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.primary.withAlpha(220))),
-            const SizedBox(height: 6),
-            Text('Sign in to your account to continue.', style: TextStyle(fontSize: 14, color: Colors.grey[600])),
-            const SizedBox(height: 32),
-            TextFormField(
-              controller: _emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: 'Email address',
-                prefixIcon: const Icon(Icons.email_outlined),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                filled: true,
-                fillColor: const Color(0xFFF5F9FB),
-              ),
-              validator: (v) => (v == null || v.isEmpty) ? 'Email is required' : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _passwordCtrl,
-              obscureText: _obscure,
-              decoration: InputDecoration(
-                labelText: 'Password',
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                  onPressed: () => setState(() => _obscure = !_obscure),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(isSmall ? 16 : 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isSmall ? 20 : 32, 
+                  vertical: isSmall ? 30 : 40
                 ),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                filled: true,
-                fillColor: const Color(0xFFF5F9FB),
-              ),
-              validator: (v) => (v == null || v.isEmpty) ? 'Password is required' : null,
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                onPressed: auth.isBusy ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  // Shadow boxes removed as requested
                 ),
-                child: auth.isBusy
-                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Sign in', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.find_in_page,
+                        color: AppColors.primary,
+                        size: isSmall ? 40 : 50,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Rwanda Lost & Found',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: isSmall ? 20 : 24,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary.withAlpha(220),
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Sign in to your account',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: isSmall ? 13 : 14, 
+                          color: Colors.grey[600]
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      
+                      _buildTextField(
+                        controller: _emailCtrl,
+                        label: 'Email address',
+                        icon: Icons.email_outlined,
+                        isSmall: isSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      _buildTextField(
+                        controller: _passwordCtrl,
+                        label: 'Password',
+                        icon: Icons.lock_outline,
+                        isSmall: isSmall,
+                        obscure: _obscure,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                            size: isSmall ? 20 : 24,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      
+                      SizedBox(
+                        height: isSmall ? 45 : 50,
+                        child: ElevatedButton(
+                          onPressed: auth.isBusy ? null : _submit,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            elevation: 0,
+                          ),
+                          child: auth.isBusy
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : Text(
+                                  'Sign in', 
+                                  style: TextStyle(fontSize: isSmall ? 15 : 16, fontWeight: FontWeight.bold)
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      
+                      const Row(children: [
+                        Expanded(child: Divider()),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: Text('DEMO', style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                        Expanded(child: Divider()),
+                      ]),
+                      const SizedBox(height: 16),
+                      
+                      // Auto-adjusting demo chips
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          _demoChip(Icons.manage_accounts, 'Admin', () => _fillDemo('admin@lostfound.rw'), isSmall),
+                          _demoChip(Icons.badge, 'Staff', () => _fillDemo('staff@lostfound.rw'), isSmall),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      
+                      TextButton(
+                        onPressed: () => context.go('/public'),
+                        style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                        child: Text(
+                          'Open Public Portal',
+                          style: TextStyle(
+                            fontSize: isSmall ? 13 : 14,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 20),
-            const Row(children: [
-              Expanded(child: Divider()),
-              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Quick Demo', style: TextStyle(color: Colors.grey, fontSize: 12))),
-              Expanded(child: Divider()),
-            ]),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              _demoChip(Icons.manage_accounts, 'Admin/Supervisor', () => _fillDemo('admin@lostfound.rw')),
-              _demoChip(Icons.badge, 'Staff', () => _fillDemo('staff@lostfound.rw')),
-            ]),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: () => context.go('/public'),
-              icon: const Icon(Icons.public, size: 18),
-              label: const Text('Open Public Portal'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                side: const BorderSide(color: AppColors.primary),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _demoChip(IconData icon, String label, VoidCallback onTap) {
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    required bool isSmall,
+    bool obscure = false,
+    Widget? suffix,
+  }) {
+    return TextFormField(
+      controller: controller,
+      obscureText: obscure,
+      style: TextStyle(fontSize: isSmall ? 14 : 16),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: TextStyle(fontSize: isSmall ? 13 : 14),
+        prefixIcon: Icon(icon, size: isSmall ? 20 : 24),
+        suffixIcon: suffix,
+        contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        filled: true,
+        fillColor: const Color(0xFFF5F9FB),
+      ),
+      validator: (v) => (v == null || v.isEmpty) ? '$label is required' : null,
+    );
+  }
+
+  Widget _demoChip(IconData icon, String label, VoidCallback onTap, bool isSmall) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: isSmall ? 10 : 12, vertical: 8),
         decoration: BoxDecoration(
-          color: AppColors.lightBlueFill,
+          color: const Color(0xFFE3F2FD),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.primary.withAlpha(40)),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 16, color: AppColors.primary),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w600)),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: isSmall ? 14 : 16, color: AppColors.primary),
+            const SizedBox(width: 6),
+            Text(
+              label, 
+              style: TextStyle(
+                fontSize: isSmall ? 12 : 13, 
+                color: AppColors.primary, 
+                fontWeight: FontWeight.w600
+              )
+            ),
+          ],
+        ),
       ),
     );
   }

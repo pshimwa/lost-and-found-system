@@ -1,5 +1,8 @@
 const db = require('../config/database');
-const { getSummaryByItemType } = require('../services/inventoryService');
+const {
+  getSummaryByItemType,
+  getInventoryMovementRows
+} = require('../services/inventoryService');
 
 async function casesReport(req, res) {
   try {
@@ -7,7 +10,7 @@ async function casesReport(req, res) {
     const allowed = new Set(['district', 'sector', 'item_type', 'status']);
     const key = allowed.has(groupBy) ? groupBy : 'district';
 
-    const query = db('found_cases').select(key);
+    const query = db('found_cases').select(key).whereNull('deleted_at');
     if (req.query.date_from) {
       query.where('created_at', '>=', req.query.date_from);
     }
@@ -41,9 +44,24 @@ async function inventoryReport(_req, res) {
   }
 }
 
+async function inventoryItemsReport(req, res) {
+  try {
+    const itemType = String(req.query.item_type || '').toUpperCase();
+    if (!itemType) {
+      return res.status(400).json({ message: 'item_type is required' });
+    }
+
+    const rows = await getInventoryMovementRows(itemType);
+    return res.json(rows);
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to load inventory items', error: error.message });
+  }
+}
+
 async function resolutionTimeReport(_req, res) {
   try {
     const rows = await db('found_cases')
+      .whereNull('deleted_at')
       .whereNotNull('resolved_at')
       .select('item_type', 'district', 'created_at', 'resolved_at');
 
@@ -95,5 +113,6 @@ async function resolutionTimeReport(_req, res) {
 module.exports = {
   casesReport,
   inventoryReport,
+  inventoryItemsReport,
   resolutionTimeReport
 };

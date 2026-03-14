@@ -2,6 +2,14 @@ const db = require('../config/database');
 const { requestOtp, verifyOtp } = require('../services/otpService');
 const { maskDocument } = require('../utils/maskDocument');
 const { isSensitiveItemType, requireFields } = require('../utils/validators');
+const { STRICT_APPROVAL_ITEM_TYPES } = require('../utils/constants');
+const {
+  cleanString,
+  normalizeDocumentNumber,
+  parseDocumentDetails,
+  compareSensitiveClaim,
+  validateRequiredSensitiveClaimFields
+} = require('../utils/documentDetails');
 
 function normalizeClaimIdentity(name, phone) {
   return {
@@ -36,11 +44,8 @@ function parseProofAnswers(value) {
   return {};
 }
 
-function normalizeDocumentNumber(value) {
-  return String(value || '')
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, '');
+function requiresPublicOtp(caseRow) {
+  return String(caseRow.item_type || '').toUpperCase() === 'NATIONAL_ID';
 }
 
 function toPublicCase(caseRow) {
@@ -70,6 +75,8 @@ async function listRecentCases(req, res) {
     const limit = Math.min(Math.max(Number(req.query.limit || 12), 1), 50);
     const rows = await db('found_cases')
       .select('*')
+      .whereNull('deleted_at')
+      .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
       .orderBy('created_at', 'desc')
       .limit(limit);
 
@@ -101,7 +108,10 @@ async function searchCases(req, res) {
       });
     }
 
-    const query = db('found_cases').select('*');
+    const query = db('found_cases')
+      .select('*')
+      .whereNull('deleted_at')
+      .whereNotIn('status', ['RESOLVED', 'ARCHIVED']);
 
     if (category) {
       query.where('category', String(category).toUpperCase());
@@ -145,12 +155,12 @@ async function searchCases(req, res) {
 async function submitClaim(req, res) {
   try {
     const caseId = Number(req.params.id);
-    const caseRow = await db('found_cases').where({ id: caseId }).first();
+    const caseRow = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
     if (!caseRow) {
       return res.status(404).json({ message: 'Case not found' });
     }
 
-    const required = requireFields(req.body, ['claimer_name', 'claimer_phone']);
+    const required = requireFields(req.body, ['claimer_name']);
     if (!required.ok) {
       return res.status(400).json({ message: 'Missing required fields', missing: required.missing });
     }
@@ -158,27 +168,80 @@ async function submitClaim(req, res) {
     const sensitive =
       String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
       isSensitiveItemType(caseRow.item_type);
+    const requiresOtp = requiresPublicOtp(caseRow);
     const proofAnswers = req.body.proof_answers && typeof req.body.proof_answers === 'object'
       ? req.body.proof_answers
       : {};
+    const normalizedItemType = String(caseRow.item_type || '').toUpperCase();
+    const normalizedDocumentDetails = parseDocumentDetails(caseRow.document_details);
 
-    if (sensitive && !normalizeDocumentNumber(proofAnswers.document_number)) {
-      return res.status(400).json({ message: 'Document number is required to claim this sensitive document' });
+    let claimerPhone = cleanString(req.body.claimer_phone) || '';
+    let otpResult = null;
+    let immediateStatus = 'CLAIM_SUBMITTED';
+    let immediateClaimStatus = 'PENDING';
+
+    if (!sensitive && !claimerPhone) {
+      return res.status(400).json({ message: 'claimer_phone is required for general-item claims' });
     }
 
-    const claimant = normalizeClaimIdentity(req.body.claimer_name, req.body.claimer_phone);
+    if (sensitive) {
+      const missingProof = validateRequiredSensitiveClaimFields(normalizedItemType, proofAnswers);
+      if (missingProof.length > 0) {
+        return res.status(400).json({
+          message: 'Missing required verification fields',
+          missing: missingProof
+        });
+      }
+
+      if (!compareSensitiveClaim(caseRow, proofAnswers)) {
+        return res.status(400).json({
+          message: 'The provided document details do not match this item.'
+        });
+      }
+
+      if (requiresOtp) {
+        const registryPerson = await db('people_registry')
+          .where({
+            document_number: normalizeDocumentNumber(proofAnswers.document_number),
+            document_type: 'NATIONAL_ID'
+          })
+          .first();
+
+        if (!registryPerson) {
+          return res.status(400).json({
+            message: 'No registry record was found for this National ID number.'
+          });
+        }
+
+        if (!registryPerson.phone) {
+          return res.status(400).json({
+            message: 'The matched registry record has no phone number for OTP delivery.'
+          });
+        }
+
+        claimerPhone = registryPerson.phone;
+      } else {
+        if (STRICT_APPROVAL_ITEM_TYPES.has(normalizedItemType)) {
+          immediateStatus = 'VERIFIED';
+          immediateClaimStatus = 'PENDING';
+        } else {
+          immediateStatus = 'READY_FOR_PICKUP';
+          immediateClaimStatus = 'APPROVED';
+        }
+      }
+    }
+
     const existingClaims = await db('claims')
       .where({ case_id: caseId })
       .whereNot({ status: 'REJECTED' });
-    const hasCompetingClaim = existingClaims.some((claim) => isDifferentClaimant(claim, claimant));
 
     const claimPayload = {
       case_id: caseId,
       claimer_name: req.body.claimer_name,
-      claimer_phone: req.body.claimer_phone,
+      claimer_phone: claimerPhone,
       proof_answers: Object.keys(proofAnswers).length > 0 ? JSON.stringify(proofAnswers) : null,
-      otp_verified: false,
-      status: 'PENDING',
+      otp_verified: requiresOtp ? false : sensitive,
+      status: immediateClaimStatus,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -186,24 +249,34 @@ async function submitClaim(req, res) {
     const insertResult = await db('claims').insert(claimPayload);
     const claimId = Array.isArray(insertResult) ? insertResult[0] : insertResult;
 
-    const nextStatus = hasCompetingClaim ? 'ESCALATED' : 'CLAIM_SUBMITTED';
+    const totalActiveClaims = existingClaims.length + 1;
+    const hasCompetingClaim = totalActiveClaims > 1;
+    const nextStatus = hasCompetingClaim ? 'ESCALATED' : immediateStatus;
 
     await db('found_cases').where({ id: caseId }).update({
       status: nextStatus,
       updated_at: new Date().toISOString()
     });
 
-    const otpResult = await requestOtp({
-      phone: req.body.claimer_phone,
-      context: 'CLAIM_SUBMITTED',
-      caseId
-    });
+    if (requiresOtp && !hasCompetingClaim) {
+      otpResult = await requestOtp({
+          phone: claimerPhone,
+          context: 'CLAIM_SUBMITTED',
+          caseId
+        });
+    }
 
     await db('audit_log').insert({
       user_id: null,
       case_id: caseId,
       action: 'CLAIM_SUBMITTED',
-      details: JSON.stringify({ claim_id: claimId, conflict_escalated: hasCompetingClaim }),
+      details: JSON.stringify({
+        claim_id: claimId,
+        conflict_escalated: hasCompetingClaim,
+        requires_otp: requiresOtp,
+        item_type: normalizedItemType,
+        document_details: normalizedDocumentDetails
+      }),
       ip_address: req.ip,
       timestamp: new Date().toISOString()
     });
@@ -226,6 +299,7 @@ async function submitClaim(req, res) {
       claim_id: claimId,
       otp: otpResult,
       case_status: nextStatus,
+      requires_otp: requiresOtp && !hasCompetingClaim,
       conflict_escalated: hasCompetingClaim
     });
   } catch (error) {
@@ -254,13 +328,23 @@ async function publicOtpRequest(req, res) {
 
 async function publicOtpVerify(req, res) {
   try {
-    const required = requireFields(req.body, ['phone', 'code']);
+    const required = requireFields(req.body, ['code']);
     if (!required.ok) {
       return res.status(400).json({ message: 'Missing required fields', missing: required.missing });
     }
 
+    let phone = cleanString(req.body.phone);
+    if (!phone && req.body.claim_id) {
+      const otpClaim = await db('claims').where({ id: Number(req.body.claim_id) }).first();
+      phone = otpClaim?.claimer_phone || null;
+    }
+
+    if (!phone) {
+      return res.status(400).json({ message: 'phone or claim_id is required for OTP verification' });
+    }
+
     const verification = await verifyOtp({
-      phone: req.body.phone,
+      phone,
       code: req.body.code
     });
 
@@ -276,28 +360,25 @@ async function publicOtpVerify(req, res) {
         : await db('claims').where({ case_id: Number(req.body.case_id) }).orderBy('created_at', 'desc').first();
 
       if (claim) {
-        const caseRow = await db('found_cases').where({ id: claim.case_id }).first();
-        const claimant = normalizeClaimIdentity(claim.claimer_name, claim.claimer_phone);
+        const caseRow = await db('found_cases').where({ id: claim.case_id }).whereNull('deleted_at').first();
         const activeClaims = await db('claims')
           .where({ case_id: claim.case_id })
           .whereNot({ status: 'REJECTED' });
-        const hasCompetingClaim = activeClaims.some((entry) => entry.id !== claim.id && isDifferentClaimant(entry, claimant));
-        const sensitive =
-          String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
-          isSensitiveItemType(caseRow.item_type);
-        const proofAnswers = parseProofAnswers(claim.proof_answers);
-        const claimedDocumentNumber = normalizeDocumentNumber(proofAnswers.document_number);
-        const caseDocumentNumber = normalizeDocumentNumber(caseRow.document_number);
-        const sensitiveDocumentMatch = sensitive && claimedDocumentNumber && caseDocumentNumber && claimedDocumentNumber === caseDocumentNumber;
+        const hasCompetingClaim = activeClaims.length > 1;
+        const requiresOtp = requiresPublicOtp(caseRow);
 
-        caseStatus = hasCompetingClaim
-          ? 'ESCALATED'
-          : (sensitiveDocumentMatch ? 'READY_FOR_PICKUP' : 'CLAIM_SUBMITTED');
+        if (!requiresOtp) {
+          return res.status(400).json({
+            message: 'OTP verification is only used for National ID claims.'
+          });
+        }
+
+        caseStatus = hasCompetingClaim ? 'ESCALATED' : 'READY_FOR_PICKUP';
 
         await db.transaction(async (trx) => {
           await trx('claims').where({ id: claim.id }).update({
             otp_verified: true,
-            status: hasCompetingClaim ? 'PENDING' : (sensitiveDocumentMatch ? 'APPROVED' : 'PENDING'),
+            status: hasCompetingClaim ? 'PENDING' : 'APPROVED',
             updated_at: new Date().toISOString()
           });
 

@@ -51,6 +51,10 @@ class FoundCase {
     required this.sector,
     required this.title,
     this.documentNumber,
+    this.finderDetails,
+    this.lastNotifiedDetails,
+    this.resolutionDetails,
+    this.latestClaimDetails,
   });
 
   final int id;
@@ -62,6 +66,10 @@ class FoundCase {
   final String sector;
   final String title;
   final String? documentNumber;
+  final Map<String, dynamic>? finderDetails;
+  final Map<String, dynamic>? lastNotifiedDetails;
+  final Map<String, dynamic>? resolutionDetails;
+  final Map<String, dynamic>? latestClaimDetails;
 
   factory FoundCase.fromJson(Map<String, dynamic> json) {
     return FoundCase(
@@ -74,6 +82,18 @@ class FoundCase {
       sector: (json['sector'] ?? '') as String,
       title: (json['title'] ?? '') as String,
       documentNumber: json['document_number'] as String?,
+      finderDetails: json['finder_details'] is Map<String, dynamic>
+          ? json['finder_details'] as Map<String, dynamic>
+          : null,
+      lastNotifiedDetails: json['last_notified_details'] is Map<String, dynamic>
+          ? json['last_notified_details'] as Map<String, dynamic>
+          : null,
+      resolutionDetails: json['resolution_details'] is Map<String, dynamic>
+          ? json['resolution_details'] as Map<String, dynamic>
+          : null,
+      latestClaimDetails: json['latest_claim_details'] is Map<String, dynamic>
+          ? json['latest_claim_details'] as Map<String, dynamic>
+          : null,
     );
   }
 }

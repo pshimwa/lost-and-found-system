@@ -3,9 +3,15 @@ const { buildReferenceCode } = require('../utils/referenceCode');
 const { extractInsertId } = require('../utils/insertId');
 const { requireFields, sanitizePagination, isSensitiveItemType } = require('../utils/validators');
 const { queueLostCaseMatch } = require('../services/matchingQueueService');
+const {
+  parseDocumentDetails,
+  normalizeSensitiveDocumentDetails,
+  serializeDocumentDetails,
+  validateRequiredSensitiveClaimFields
+} = require('../utils/documentDetails');
 
 async function getLostCaseByIdInternal(lostCaseId) {
-  return db('lost_cases as lc')
+  const row = await db('lost_cases as lc')
     .leftJoin('found_cases as fc', 'fc.id', 'lc.matched_found_case_id')
     .leftJoin('users as creator', 'creator.id', 'lc.created_by')
     .select(
@@ -17,6 +23,15 @@ async function getLostCaseByIdInternal(lostCaseId) {
     )
     .where('lc.id', lostCaseId)
     .first();
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    ...row,
+    document_details: parseDocumentDetails(row.document_details)
+  };
 }
 
 async function createLostCase(req, res) {
@@ -38,16 +53,27 @@ async function createLostCase(req, res) {
     const category = String(req.body.category).toUpperCase();
     const itemType = String(req.body.item_type).toUpperCase();
     const sensitive = isSensitiveItemType(itemType) || category === 'SENSITIVE_DOCUMENT';
+    const normalizedDocument = normalizeSensitiveDocumentDetails(itemType, req.body);
+    const missingDocumentFields = sensitive
+      ? validateRequiredSensitiveClaimFields(itemType, {
+          document_number: normalizedDocument.document_number,
+          ...normalizedDocument.details
+        })
+      : [];
 
-    if (sensitive && !req.body.document_number) {
-      return res.status(400).json({ message: 'document_number is required for sensitive lost-item reports' });
+    if (missingDocumentFields.length > 0) {
+      return res.status(400).json({
+        message: 'Missing required sensitive-document fields',
+        missing: missingDocumentFields
+      });
     }
 
     const insertResult = await db('lost_cases').insert({
       reference_code: 'PENDING',
       category,
       item_type: itemType,
-      document_number: req.body.document_number || null,
+      document_number: sensitive ? normalizedDocument.document_number : (req.body.document_number || null),
+      document_details: sensitive ? serializeDocumentDetails(normalizedDocument.details) : null,
       title: req.body.title,
       description: req.body.description || null,
       district: req.body.district,
@@ -136,7 +162,10 @@ async function listLostCases(req, res) {
 
     const [countRow, rows] = await Promise.all([filteredCountQuery, rowsQuery]);
     return res.json({
-      data: rows,
+      data: rows.map((row) => ({
+        ...row,
+        document_details: parseDocumentDetails(row.document_details)
+      })),
       meta: {
         page: pagination.page,
         pageSize: pagination.pageSize,

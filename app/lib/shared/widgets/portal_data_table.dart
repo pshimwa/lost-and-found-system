@@ -2,20 +2,14 @@ import 'package:app/core/constants/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class PortalTableColumn {
-  const PortalTableColumn({
-    required this.label,
-    this.numeric = false,
-  });
+  const PortalTableColumn({required this.label, this.numeric = false});
 
   final String label;
   final bool numeric;
 }
 
 class PortalTableRow {
-  const PortalTableRow({
-    required this.cells,
-    this.onTap,
-  });
+  const PortalTableRow({required this.cells, this.onTap});
 
   final List<Widget> cells;
   final VoidCallback? onTap;
@@ -41,17 +35,16 @@ class PortalDataTable extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text(
-            emptyLabel,
-            style: TextStyle(color: Colors.grey[600]),
-          ),
+          child: Text(emptyLabel, style: TextStyle(color: Colors.grey[600])),
         ),
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth > minWidth ? constraints.maxWidth : minWidth;
+        final width = constraints.maxWidth > minWidth
+            ? constraints.maxWidth
+            : minWidth;
 
         return SingleChildScrollView(
           child: SingleChildScrollView(
@@ -59,11 +52,14 @@ class PortalDataTable extends StatelessWidget {
             child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: width),
               child: Theme(
-                data: Theme.of(context).copyWith(
-                  dividerColor: AppColors.lightBlueFill,
-                ),
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: AppColors.lightBlueFill),
                 child: DataTable(
-                  headingRowColor: const WidgetStatePropertyAll(AppColors.lightBlueFill),
+                  showCheckboxColumn: false,
+                  headingRowColor: const WidgetStatePropertyAll(
+                    AppColors.lightBlueFill,
+                  ),
                   dataRowMinHeight: 52,
                   dataRowMaxHeight: 60,
                   headingTextStyle: const TextStyle(
@@ -88,9 +84,13 @@ class PortalDataTable extends StatelessWidget {
                     final row = entry.value;
                     return DataRow.byIndex(
                       index: entry.key,
-                      onSelectChanged: row.onTap == null ? null : (_) => row.onTap?.call(),
+                      onSelectChanged: row.onTap == null
+                          ? null
+                          : (_) => row.onTap?.call(),
                       mouseCursor: WidgetStatePropertyAll(
-                        row.onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+                        row.onTap == null
+                            ? SystemMouseCursors.basic
+                            : SystemMouseCursors.click,
                       ),
                       cells: row.cells.map((cell) => DataCell(cell)).toList(),
                     );

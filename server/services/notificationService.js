@@ -2,6 +2,11 @@ const db = require('../config/database');
 const { makeVoiceCall, sendSms } = require('./twilioService');
 const { sendEmail } = require('./mailerService');
 const { maskDocument } = require('../utils/maskDocument');
+const {
+  buildRegistrySnapshot,
+  buildLostReportSnapshot,
+  serializeSnapshot
+} = require('../utils/personSnapshots');
 
 function buildVoiceScript(caseRow, person) {
   return `Hello ${person.full_name}. Your ${caseRow.item_type} with number ending in ${maskDocument(caseRow.document_number || '').slice(-4)} has been found at ${caseRow.district}, ${caseRow.sector}. Please visit ${caseRow.pickup_point_name} to collect it. Thank you.`;
@@ -35,11 +40,20 @@ function buildLostMatchEmail(foundCase, lostCase) {
   };
 }
 
-async function logNotification({ caseId, channel, recipient, message, sid, status }) {
+async function logNotification({
+  caseId,
+  channel,
+  recipient,
+  message,
+  sid,
+  status,
+  recipientDetails
+}) {
   await db('notifications').insert({
     case_id: caseId,
     channel,
     recipient,
+    recipient_details: serializeSnapshot(recipientDetails),
     message,
     twilio_sid: sid || null,
     status,
@@ -52,6 +66,7 @@ async function notifyCase(caseRow, person) {
   const results = [];
   const hasPhone = Boolean(person.phone);
   const hasEmail = Boolean(person.email);
+  const recipientDetails = buildRegistrySnapshot(person);
 
   if (!hasPhone && !hasEmail) {
     throw new Error('Matched person has no phone or email for notification');
@@ -68,6 +83,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'VOICE',
         recipient: person.phone,
+        recipientDetails,
         message: voiceText,
         sid: voiceResult.sid,
         status: voiceStatus
@@ -78,6 +94,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'VOICE',
         recipient: person.phone,
+        recipientDetails,
         message: voiceText,
         status: 'FAILED'
       });
@@ -92,6 +109,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'SMS',
         recipient: person.phone,
+        recipientDetails,
         message: smsBody,
         sid: smsResult.sid,
         status: smsStatus
@@ -102,6 +120,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'SMS',
         recipient: person.phone,
+        recipientDetails,
         message: smsBody,
         status: 'FAILED'
       });
@@ -123,6 +142,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'EMAIL',
         recipient: person.email,
+        recipientDetails,
         message: emailPayload.text,
         sid: emailResult.messageId,
         status: emailStatus
@@ -133,6 +153,7 @@ async function notifyCase(caseRow, person) {
         caseId: caseRow.id,
         channel: 'EMAIL',
         recipient: person.email,
+        recipientDetails,
         message: emailPayload.text,
         status: 'FAILED'
       });
@@ -144,6 +165,7 @@ async function notifyCase(caseRow, person) {
     .where({ id: caseRow.id })
     .update({
       status: 'NOTIFIED',
+      last_notified_details: serializeSnapshot(recipientDetails),
       updated_at: new Date().toISOString()
     });
 
@@ -154,6 +176,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
   const results = [];
   const hasPhone = Boolean(lostCase.reporter_phone);
   const hasEmail = Boolean(lostCase.reporter_email);
+  const recipientDetails = buildLostReportSnapshot(lostCase);
 
   if (!hasPhone && !hasEmail) {
     throw new Error('Lost report has no phone or email for notification');
@@ -170,6 +193,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'VOICE',
         recipient: lostCase.reporter_phone,
+        recipientDetails,
         message: voiceText,
         sid: voiceResult.sid,
         status: voiceStatus
@@ -180,6 +204,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'VOICE',
         recipient: lostCase.reporter_phone,
+        recipientDetails,
         message: voiceText,
         status: 'FAILED'
       });
@@ -194,6 +219,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'SMS',
         recipient: lostCase.reporter_phone,
+        recipientDetails,
         message: smsBody,
         sid: smsResult.sid,
         status: smsStatus
@@ -204,6 +230,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'SMS',
         recipient: lostCase.reporter_phone,
+        recipientDetails,
         message: smsBody,
         status: 'FAILED'
       });
@@ -225,6 +252,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'EMAIL',
         recipient: lostCase.reporter_email,
+        recipientDetails,
         message: emailPayload.text,
         sid: emailResult.messageId,
         status: emailStatus
@@ -235,6 +263,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         caseId: foundCase.id,
         channel: 'EMAIL',
         recipient: lostCase.reporter_email,
+        recipientDetails,
         message: emailPayload.text,
         status: 'FAILED'
       });
@@ -247,6 +276,7 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
       .where({ id: foundCase.id })
       .update({
         status: 'NOTIFIED',
+        last_notified_details: serializeSnapshot(recipientDetails),
         updated_at: new Date().toISOString()
       });
 

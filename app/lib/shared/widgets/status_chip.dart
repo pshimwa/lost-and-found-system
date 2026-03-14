@@ -9,10 +9,12 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final upper = status.toUpperCase();
+    final label = upper == 'DELETED_BACKUP' ? 'DELETED' : upper;
     Color bg;
     Color fg = Colors.white;
+    Widget? icon;
 
-    switch (upper) {
+    switch (label) {
       case 'RESOLVED':
       case 'VERIFIED':
       case 'READY_FOR_PICKUP':
@@ -28,13 +30,18 @@ class StatusChip extends StatelessWidget {
       case 'ARCHIVED':
         bg = AppColors.danger;
         break;
+      case 'DELETED':
+        bg = AppColors.danger;
+        icon = Icon(Icons.delete_outline, size: 16, color: fg);
+        break;
       default:
         bg = AppColors.secondary;
     }
 
     return Chip(
+      avatar: icon,
       label: Text(
-        upper,
+        label,
         style: TextStyle(color: fg, fontWeight: FontWeight.w600),
       ),
       backgroundColor: bg,

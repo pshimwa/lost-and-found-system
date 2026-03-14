@@ -34,16 +34,68 @@ class _AdminPortalState extends State<AdminPortal> {
     const portalTitle = 'Admin/Supervisor Portal';
 
     final destinations = <_NavItem>[
-      _NavItem(icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard, label: 'Dashboard', page: const _AdminDashboardPage()),
-      _NavItem(icon: Icons.assignment_outlined, activeIcon: Icons.assignment, label: 'All Cases', page: const _AdminCasesPage()),
-      _NavItem(icon: Icons.archive_outlined, activeIcon: Icons.archive, label: 'Archived', page: const _ArchivedCasesPage()),
-      _NavItem(icon: Icons.fact_check_outlined, activeIcon: Icons.fact_check, label: 'Claims Review', page: const _ClaimsReviewPage()),
-      _NavItem(icon: Icons.analytics_outlined, activeIcon: Icons.analytics, label: 'Reports', page: const _ReportsPage()),
-      _NavItem(icon: Icons.inventory_2_outlined, activeIcon: Icons.inventory_2, label: 'Inventory', page: const _InventoryReportPage()),
+      _NavItem(
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard,
+        label: 'Dashboard',
+        page: const _AdminDashboardPage(),
+      ),
+      _NavItem(
+        icon: Icons.assignment_outlined,
+        activeIcon: Icons.assignment,
+        label: 'All Cases',
+        page: const _AdminCasesPage(),
+      ),
+      _NavItem(
+        icon: Icons.archive_outlined,
+        activeIcon: Icons.archive,
+        label: 'Archived',
+        page: const _ArchivedCasesPage(),
+      ),
       if (isAdmin)
-        _NavItem(icon: Icons.manage_accounts_outlined, activeIcon: Icons.manage_accounts, label: 'Users', page: const _UserManagementPage()),
-      _NavItem(icon: Icons.contacts_outlined, activeIcon: Icons.contacts, label: 'Registry', page: const _RegistryManagementPage()),
-      _NavItem(icon: Icons.history_outlined, activeIcon: Icons.history, label: 'Audit Logs', page: const _AuditLogPage()),
+        _NavItem(
+          icon: Icons.delete_sweep_outlined,
+          activeIcon: Icons.delete_sweep,
+          label: 'Deleted Backups',
+          page: const _DeletedBackupsPage(),
+        ),
+      _NavItem(
+        icon: Icons.fact_check_outlined,
+        activeIcon: Icons.fact_check,
+        label: 'Claims Review',
+        page: const _ClaimsReviewPage(),
+      ),
+      _NavItem(
+        icon: Icons.analytics_outlined,
+        activeIcon: Icons.analytics,
+        label: 'Reports',
+        page: const _ReportsPage(),
+      ),
+      _NavItem(
+        icon: Icons.inventory_2_outlined,
+        activeIcon: Icons.inventory_2,
+        label: 'Inventory',
+        page: const _InventoryReportPage(),
+      ),
+      if (isAdmin)
+        _NavItem(
+          icon: Icons.manage_accounts_outlined,
+          activeIcon: Icons.manage_accounts,
+          label: 'Users',
+          page: const _UserManagementPage(),
+        ),
+      _NavItem(
+        icon: Icons.contacts_outlined,
+        activeIcon: Icons.contacts,
+        label: 'Registry',
+        page: const _RegistryManagementPage(),
+      ),
+      _NavItem(
+        icon: Icons.history_outlined,
+        activeIcon: Icons.history,
+        label: 'Audit Logs',
+        page: const _AuditLogPage(),
+      ),
     ];
 
     final screenWidth = MediaQuery.of(context).size.width;
@@ -57,11 +109,24 @@ class _AdminPortalState extends State<AdminPortal> {
         elevation: 0,
         toolbarHeight: 72,
         titleSpacing: 16,
-        title: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.find_in_page, color: AppColors.accent, size: 26),
-          const SizedBox(width: 10),
-          Flexible(child: Text(portalTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18), overflow: TextOverflow.ellipsis)),
-        ]),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.find_in_page, color: AppColors.accent, size: 26),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                portalTitle,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (!isNarrow && showUserInfo)
             Padding(
@@ -70,24 +135,43 @@ class _AdminPortalState extends State<AdminPortal> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(auth.user?.fullName ?? '–', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                  Text(auth.role ?? '–', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(
+                    auth.user?.fullName ?? '–',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    auth.role ?? '–',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                 ],
               ),
             ),
           const SizedBox(width: 8),
           Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             child: OutlinedButton.icon(
               onPressed: () async {
                 await auth.logout();
                 if (context.mounted) context.go('/login');
               },
               icon: const Icon(Icons.logout, size: 16, color: Colors.white),
-              label: const Text('Logout', style: TextStyle(color: Colors.white, fontSize: 13)),
+              label: const Text(
+                'Logout',
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: Colors.white54),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
             ),
           ),
@@ -99,9 +183,22 @@ class _AdminPortalState extends State<AdminPortal> {
           : _buildSideNavLayout(destinations, auth),
       bottomNavigationBar: isNarrow
           ? NavigationBar(
-              selectedIndex: _selectedIndex > destinations.length - 1 ? 0 : _selectedIndex,
+              selectedIndex: _selectedIndex > destinations.length - 1
+                  ? 0
+                  : _selectedIndex,
               onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-              destinations: destinations.map((d) => NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.activeIcon, color: AppColors.primary), label: d.label)).toList(),
+              destinations: destinations
+                  .map(
+                    (d) => NavigationDestination(
+                      icon: Icon(d.icon),
+                      selectedIcon: Icon(
+                        d.activeIcon,
+                        color: AppColors.primary,
+                      ),
+                      label: d.label,
+                    ),
+                  )
+                  .toList(),
             )
           : null,
     );
@@ -122,19 +219,53 @@ class _AdminPortalState extends State<AdminPortal> {
               Container(
                 padding: const EdgeInsets.all(20),
                 color: AppColors.lightBlueFill,
-                child: Row(children: [
-                  CircleAvatar(backgroundColor: AppColors.primary, child: Text(auth.user?.fullName.substring(0, 1).toUpperCase() ?? '?', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(auth.user?.fullName ?? '–', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textPrimary), overflow: TextOverflow.ellipsis),
-                    Text(auth.role ?? '–', style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
-                  ])),
-                ]),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: AppColors.primary,
+                      child: Text(
+                        auth.user?.fullName.substring(0, 1).toUpperCase() ??
+                            '?',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            auth.user?.fullName ?? '–',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            auth.role ?? '–',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Expanded(
                 child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 8,
+                  ),
                   itemCount: destinations.length,
                   itemBuilder: (_, i) {
                     final d = destinations[i];
@@ -145,11 +276,27 @@ class _AdminPortalState extends State<AdminPortal> {
                         selected: isSelected,
                         selectedTileColor: AppColors.lightBlueFill,
                         selectedColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        leading: Icon(isSelected ? d.activeIcon : d.icon, size: 20),
-                        title: Text(d.label, style: TextStyle(fontSize: 14, fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        leading: Icon(
+                          isSelected ? d.activeIcon : d.icon,
+                          size: 20,
+                        ),
+                        title: Text(
+                          d.label,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
                         onTap: () => setState(() => _selectedIndex = i),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 0,
+                        ),
                         minLeadingWidth: 20,
                       ),
                     );
@@ -164,17 +311,28 @@ class _AdminPortalState extends State<AdminPortal> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: destinations[_selectedIndex > destinations.length - 1 ? 0 : _selectedIndex].page,
+            child:
+                destinations[_selectedIndex > destinations.length - 1
+                        ? 0
+                        : _selectedIndex]
+                    .page,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildBottomNavLayout(List<_NavItem> destinations, AuthController auth) {
+  Widget _buildBottomNavLayout(
+    List<_NavItem> destinations,
+    AuthController auth,
+  ) {
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: destinations[_selectedIndex > destinations.length - 1 ? 0 : _selectedIndex].page,
+      child:
+          destinations[_selectedIndex > destinations.length - 1
+                  ? 0
+                  : _selectedIndex]
+              .page,
     );
   }
 }
@@ -184,15 +342,51 @@ class _NavItem {
   final IconData activeIcon;
   final String label;
   final Widget page;
-  const _NavItem({required this.icon, required this.activeIcon, required this.label, required this.page});
+  const _NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.page,
+  });
 }
 
 String _adminFormatLabel(String value) {
   return value
       .toLowerCase()
       .split('_')
-      .map((part) => part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1)}')
+      .map(
+        (part) => part.isEmpty
+            ? part
+            : '${part[0].toUpperCase()}${part.substring(1)}',
+      )
       .join(' ');
+}
+
+String _adminStatusLabel(String? value) {
+  final raw = (value ?? '').trim();
+  if (raw.isEmpty) {
+    return '-';
+  }
+
+  final upper = raw.toUpperCase();
+  if (upper == 'DELETED_BACKUP' || upper == 'DELETED') {
+    return 'Deleted';
+  }
+
+  return upper;
+}
+
+bool _isDeletedInventoryRow(Map<String, dynamic> row) {
+  final status = '${row['status'] ?? ''}'.toUpperCase();
+  return row['backup_id'] != null ||
+      status == 'DELETED_BACKUP' ||
+      status == 'DELETED';
+}
+
+String _inventoryStatusLabel(Map<String, dynamic> row) {
+  return _isDeletedInventoryRow(row)
+      ? 'Deleted'
+      : _adminStatusLabel('${row['status'] ?? '-'}');
 }
 
 double _adminViewportTableHeight(
@@ -213,12 +407,22 @@ bool _adminUseCompactScroll(BoxConstraints constraints) {
 
 // ─── Shared themed card ───────────────────────────────────────────────────────
 
-Widget _adminCard({required String title, required Widget child, Widget? action}) {
+Widget _adminCard({
+  required String title,
+  required Widget child,
+  Widget? action,
+}) {
   return Container(
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
-      boxShadow: [BoxShadow(color: Colors.black.withAlpha(8), blurRadius: 12, offset: const Offset(0, 3))],
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withAlpha(8),
+          blurRadius: 12,
+          offset: const Offset(0, 3),
+        ),
+      ],
     ),
     padding: const EdgeInsets.all(20),
     child: LayoutBuilder(
@@ -226,20 +430,41 @@ Widget _adminCard({required String title, required Widget child, Widget? action}
         final headerAction = action;
         final stackHeader = headerAction != null && constraints.maxWidth < 760;
 
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (!stackHeader)
-            Row(children: [
-              Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary))),
-              if (headerAction != null) headerAction,
-            ]),
-          if (stackHeader && headerAction != null) ...[
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-            const SizedBox(height: 10),
-            headerAction,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!stackHeader)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (headerAction != null) headerAction,
+                ],
+              ),
+            if (stackHeader) ...[
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              headerAction,
+            ],
+            const SizedBox(height: 14),
+            child,
           ],
-          const SizedBox(height: 14),
-          child,
-        ]);
+        );
       },
     ),
   );
@@ -250,16 +475,32 @@ Widget _statTile(String label, String value, {Color? valueColor}) {
     dense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
     title: Text(label, style: TextStyle(fontSize: 13, color: Colors.grey[700])),
-    trailing: Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: valueColor ?? AppColors.textPrimary)),
+    trailing: Text(
+      value,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.bold,
+        color: valueColor ?? AppColors.textPrimary,
+      ),
+    ),
   );
 }
 
 String _adminPhotoUrl(BuildContext context, String? rawPath) {
-  final baseUrl = context.read<AuthController>().apiService.client.options.baseUrl;
+  final baseUrl = context
+      .read<AuthController>()
+      .apiService
+      .client
+      .options
+      .baseUrl;
   return resolvePhotoUrl(baseUrl, rawPath);
 }
 
-Widget _adminCasePhotoPreview(BuildContext context, String? rawPath, {double height = 190}) {
+Widget _adminCasePhotoPreview(
+  BuildContext context,
+  String? rawPath, {
+  double height = 190,
+}) {
   final url = _adminPhotoUrl(context, rawPath);
   if (url.isEmpty) {
     return const SizedBox.shrink();
@@ -304,14 +545,23 @@ class _AdminDashboardPageState extends State<_AdminDashboardPage> {
   List<Map<String, dynamic>> _inventory = const [];
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
     final api = context.read<AuthController>().apiService.client;
     setState(() => _loading = true);
     final results = await Future.wait([
-      api.get<Map<String, dynamic>>('/reports/cases', queryParameters: {'groupBy': 'status'}),
-      api.get<Map<String, dynamic>>('/reports/cases', queryParameters: {'groupBy': 'district'}),
+      api.get<Map<String, dynamic>>(
+        '/reports/cases',
+        queryParameters: {'groupBy': 'status'},
+      ),
+      api.get<Map<String, dynamic>>(
+        '/reports/cases',
+        queryParameters: {'groupBy': 'district'},
+      ),
       api.get<List<dynamic>>('/reports/inventory'),
     ]);
     final statusRes = results[0] as Response<Map<String, dynamic>>;
@@ -323,21 +573,27 @@ class _AdminDashboardPageState extends State<_AdminDashboardPage> {
             .map((e) => e as Map<String, dynamic>)
             .toList(),
       );
-      _casesByDistrict = ((caseRes.data?['results'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
-      _inventory = (invRes.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+      _casesByDistrict = ((caseRes.data?['results'] ?? []) as List)
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
+      _inventory = (invRes.data ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
       _loading = false;
     });
   }
 
-  List<Map<String, dynamic>> _buildStatusBreakdown(List<Map<String, dynamic>> raw) {
-    final counts = <String, int>{
-      for (final status in _allStatuses) status: 0,
-    };
+  List<Map<String, dynamic>> _buildStatusBreakdown(
+    List<Map<String, dynamic>> raw,
+  ) {
+    final counts = <String, int>{for (final status in _allStatuses) status: 0};
 
     for (final row in raw) {
       final label = row['label']?.toString().toUpperCase();
       final countValue = row['count'];
-      final count = countValue is num ? countValue.toInt() : int.tryParse('$countValue') ?? 0;
+      final count = countValue is num
+          ? countValue.toInt()
+          : int.tryParse('$countValue') ?? 0;
       if (label != null && counts.containsKey(label)) {
         counts[label] = count;
       }
@@ -348,59 +604,118 @@ class _AdminDashboardPageState extends State<_AdminDashboardPage> {
         .toList();
   }
 
-  int get _totalCases =>
-      _statusBreakdown.fold<int>(0, (sum, row) => sum + (row['count'] as int? ?? 0));
+  int get _totalCases => _statusBreakdown.fold<int>(
+    0,
+    (sum, row) => sum + (row['count'] as int? ?? 0),
+  );
 
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    return ListView(children: [
-      const Text('System Overview', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.primary)),
-      const SizedBox(height: 16),
-      _adminCard(
-        title: 'Case Status Overview',
-        action: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Total: $_totalCases', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
-            IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18), tooltip: 'Refresh'),
-          ],
-        ),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: _statusBreakdown
-              .map(
-                (row) => _statusSummaryCard(
-                  row['label']?.toString() ?? '-',
-                  row['count']?.toString() ?? '0',
-                ),
-              )
-              .toList(),
-        ),
-      ),
-      const SizedBox(height: 16),
-      _adminCard(
-        title: 'Cases by District',
-        action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18), tooltip: 'Refresh'),
-        child: Column(children: _casesByDistrict.map((r) => _statTile(r['label']?.toString() ?? '–', r['count'].toString())).toList()),
-      ),
-      const SizedBox(height: 16),
-      _adminCard(
-        title: 'Inventory Reconciliation',
-      child: Column(children: _inventory.map((r) => HoverListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(r['item_type']?.toString() ?? '–', style: const TextStyle(fontSize: 13)),
-          subtitle: Text('IN ${r['in_count']} • OUT ${r['out_count']}', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(8)),
-            child: Text('${r['currently_in_storage']} in stock', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+    return ListView(
+      children: [
+        const Text(
+          'System Overview',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.primary,
           ),
-        )).toList()),
-      ),
-    ]);
+        ),
+        const SizedBox(height: 16),
+        _adminCard(
+          title: 'Case Status Overview',
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Total: $_totalCases',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: 'Refresh',
+              ),
+            ],
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: _statusBreakdown
+                .map(
+                  (row) => _statusSummaryCard(
+                    row['label']?.toString() ?? '-',
+                    row['count']?.toString() ?? '0',
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _adminCard(
+          title: 'Cases by District',
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+            tooltip: 'Refresh',
+          ),
+          child: Column(
+            children: _casesByDistrict
+                .map(
+                  (r) => _statTile(
+                    r['label']?.toString() ?? '–',
+                    r['count'].toString(),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _adminCard(
+          title: 'Inventory Reconciliation',
+          child: Column(
+            children: _inventory
+                .map(
+                  (r) => HoverListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      _adminFormatLabel(r['item_type']?.toString() ?? '–'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    subtitle: Text(
+                      'IN ${r['in_count']} • OUT ${r['out_count']} • ${r['total_movements'] ?? 0} moves',
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightBlueFill,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${r['currently_in_storage']} in stock',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _statusSummaryCard(String status, String count) {
@@ -429,10 +744,7 @@ class _AdminDashboardPageState extends State<_AdminDashboardPage> {
             const SizedBox(height: 4),
             Text(
               'cases',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey[700],
-              ),
+              style: TextStyle(fontSize: 12, color: Colors.grey[700]),
             ),
           ],
         ),
@@ -490,13 +802,23 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     if (!silent) {
       setState(() => _loading = true);
     }
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/cases', queryParameters: {
-      'pageSize': 300,
-      if (_status != null && _status!.isNotEmpty) 'status': _status,
-      if (_district != null && _district!.isNotEmpty) 'district': _district,
-    });
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/cases',
+          queryParameters: {
+            'pageSize': 300,
+            if (_status != null && _status!.isNotEmpty) 'status': _status,
+            if (_district != null && _district!.isNotEmpty)
+              'district': _district,
+          },
+        );
     setState(() {
-      final rows = ((res.data?['data'] as List?) ?? []).map((e) => FoundCase.fromJson(e as Map<String, dynamic>)).toList();
+      final rows = ((res.data?['data'] as List?) ?? [])
+          .map((e) => FoundCase.fromJson(e as Map<String, dynamic>))
+          .toList();
       final query = _searchCtrl.text.trim().toLowerCase();
       _cases = query.isEmpty
           ? rows
@@ -514,18 +836,32 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     String? documentType,
   }) async {
     final normalizedQuery = query?.trim() ?? '';
-    final sensitiveTypes = {'NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENCE', 'BANK_CARD', 'STUDENT_CARD'};
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>(
-      '/admin/registry',
-      queryParameters: {
-        'pageSize': 20,
-        if (normalizedQuery.isNotEmpty) 'full_name': normalizedQuery,
-        if (normalizedQuery.isNotEmpty) 'document_number': normalizedQuery,
-        if (documentType != null && sensitiveTypes.contains(documentType.toUpperCase())) 'document_type': documentType,
-      },
-    );
+    final sensitiveTypes = {
+      'NATIONAL_ID',
+      'PASSPORT',
+      'DRIVING_LICENCE',
+      'BANK_CARD',
+      'STUDENT_CARD',
+    };
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/admin/registry',
+          queryParameters: {
+            'pageSize': 20,
+            if (normalizedQuery.isNotEmpty) 'full_name': normalizedQuery,
+            if (normalizedQuery.isNotEmpty) 'document_number': normalizedQuery,
+            if (documentType != null &&
+                sensitiveTypes.contains(documentType.toUpperCase()))
+              'document_type': documentType,
+          },
+        );
 
-    return ((res.data?['data'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+    return ((res.data?['data'] ?? []) as List)
+        .map((e) => e as Map<String, dynamic>)
+        .toList();
   }
 
   String _dateLabel(String? rawDate) {
@@ -540,14 +876,152 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     final parsed = DateTime.tryParse(rawDate);
     if (parsed == null) return rawDate;
     final local = parsed.toLocal();
-    final date = '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    final time = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
   }
 
-  Future<void> _printCaseDetails(Map<String, dynamic> data, Map<String, dynamic>? latestClaim) async {
+  Map<String, dynamic>? _personSnapshot(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw;
+    }
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        }
+        if (decoded is Map) {
+          return decoded.map((key, value) => MapEntry('$key', value));
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  String _personSnapshotLabel(Map<String, dynamic>? snapshot) {
+    if (snapshot == null) {
+      return '-';
+    }
+    return '${snapshot['name'] ?? snapshot['claimer_name'] ?? snapshot['reporter_name'] ?? snapshot['full_name'] ?? snapshot['recipient'] ?? '-'}';
+  }
+
+  String _personSnapshotContact(Map<String, dynamic>? snapshot) {
+    if (snapshot == null) {
+      return '-';
+    }
+    final parts = [
+      '${snapshot['phone'] ?? snapshot['claimer_phone'] ?? snapshot['reporter_phone'] ?? ''}'
+          .trim(),
+      '${snapshot['email'] ?? snapshot['reporter_email'] ?? ''}'.trim(),
+    ].where((entry) => entry.isNotEmpty).toList();
+    return parts.isEmpty ? '-' : parts.join(' | ');
+  }
+
+  Widget _personStageCard(
+    String title,
+    Map<String, dynamic>? snapshot, {
+    String emptyLabel = 'No information recorded.',
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FBFD),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightBlueFill),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (snapshot == null)
+            Text(
+              emptyLabel,
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+            )
+          else
+            _caseDetailTable([
+              MapEntry('Name', _personSnapshotLabel(snapshot)),
+              MapEntry('Contact', _personSnapshotContact(snapshot)),
+              MapEntry(
+                'Source',
+                '${snapshot['source_label'] ?? snapshot['source'] ?? '-'}',
+              ),
+              if ('${snapshot['reference_code'] ?? ''}'.trim().isNotEmpty)
+                MapEntry('Reference', '${snapshot['reference_code']}'),
+              if ('${snapshot['note'] ?? ''}'.trim().isNotEmpty)
+                MapEntry('Note', '${snapshot['note']}'),
+            ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _peopleSummaryCell({
+    required String status,
+    Map<String, dynamic>? finder,
+    Map<String, dynamic>? claim,
+    Map<String, dynamic>? notified,
+    Map<String, dynamic>? resolved,
+  }) {
+    String label = 'Found';
+    Map<String, dynamic>? snapshot = finder;
+
+    switch (status) {
+      case 'RESOLVED':
+        label = 'Resolved';
+        snapshot = resolved;
+        break;
+      case 'NOTIFIED':
+        label = 'Notified';
+        snapshot = notified;
+        break;
+      case 'CLAIM_SUBMITTED':
+      case 'VERIFIED':
+      case 'READY_FOR_PICKUP':
+      case 'ESCALATED':
+        label = 'Claimed';
+        snapshot = claim;
+        break;
+      default:
+        break;
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        '$label: ${_personSnapshotLabel(snapshot)}',
+        style: TextStyle(
+          fontSize: 11,
+          color: snapshot == null ? Colors.grey[600] : AppColors.textPrimary,
+        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Future<void> _printCaseDetails(
+    Map<String, dynamic> data,
+    Map<String, dynamic>? latestClaim,
+  ) async {
     Map<String, dynamic> latestProof = const {};
-    if (latestClaim?['proof_answers'] is String && (latestClaim?['proof_answers'] as String).isNotEmpty) {
+    if (latestClaim?['proof_answers'] is String &&
+        (latestClaim?['proof_answers'] as String).isNotEmpty) {
       try {
         final decoded = jsonDecode(latestClaim?['proof_answers'] as String);
         if (decoded is Map<String, dynamic>) {
@@ -559,8 +1033,18 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     }
     final proofSummary = latestProof.isEmpty
         ? '-'
-        : latestProof.entries.map((entry) => '${_adminFormatLabel(entry.key)}: ${entry.value}').join('\n');
-    final notifications = (data['notifications'] as List<dynamic>? ?? const []).map((entry) => entry as Map<String, dynamic>).toList();
+        : latestProof.entries
+              .map((entry) => '${_adminFormatLabel(entry.key)}: ${entry.value}')
+              .join('\n');
+    final notifications = (data['notifications'] as List<dynamic>? ?? const [])
+        .map((entry) => entry as Map<String, dynamic>)
+        .toList();
+    final finderDetails = _personSnapshot(data['finder_details']);
+    final latestClaimDetails = _personSnapshot(
+      data['latest_claim_details'] ?? latestClaim,
+    );
+    final lastNotifiedDetails = _personSnapshot(data['last_notified_details']);
+    final resolutionDetails = _personSnapshot(data['resolution_details']);
 
     final printed = await printDetails(
       title: 'Case ${data['reference_code'] ?? '-'}',
@@ -570,15 +1054,52 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           fields: [
             MapEntry('Reference', '${data['reference_code'] ?? '-'}'),
             MapEntry('Item Name', '${data['title'] ?? '-'}'),
-            MapEntry('Item Type', _adminFormatLabel('${data['item_type'] ?? '-'}')),
+            MapEntry(
+              'Item Type',
+              _adminFormatLabel('${data['item_type'] ?? '-'}'),
+            ),
             MapEntry('Status', '${data['status'] ?? '-'}'),
-            MapEntry('Location', '${data['district'] ?? '-'} / ${data['sector'] ?? '-'}'),
+            MapEntry(
+              'Location',
+              '${data['district'] ?? '-'} / ${data['sector'] ?? '-'}',
+            ),
             MapEntry('Found Date', _dateLabel(data['found_date']?.toString())),
-            MapEntry('Submitted At', _dateTimeLabel(data['created_at']?.toString())),
+            MapEntry(
+              'Submitted At',
+              _dateTimeLabel(data['created_at']?.toString()),
+            ),
             MapEntry('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
-            MapEntry('Matched Lost Report', '${data['matched_lost_reference'] ?? '-'}'),
+            MapEntry(
+              'Matched Lost Report',
+              '${data['matched_lost_reference'] ?? '-'}',
+            ),
             MapEntry('Matched Person', '${data['matched_full_name'] ?? '-'}'),
             MapEntry('Description', '${data['description'] ?? '-'}'),
+          ],
+        ),
+        PrintSection(
+          title: 'People Flow',
+          fields: [
+            MapEntry('Found / Brought By', _personSnapshotLabel(finderDetails)),
+            MapEntry('Finder Contact', _personSnapshotContact(finderDetails)),
+            MapEntry('Claimed By', _personSnapshotLabel(latestClaimDetails)),
+            MapEntry(
+              'Claimant Contact',
+              _personSnapshotContact(latestClaimDetails),
+            ),
+            MapEntry(
+              'Latest Notified To',
+              _personSnapshotLabel(lastNotifiedDetails),
+            ),
+            MapEntry(
+              'Notified Contact',
+              _personSnapshotContact(lastNotifiedDetails),
+            ),
+            MapEntry('Resolved To', _personSnapshotLabel(resolutionDetails)),
+            MapEntry(
+              'Resolved Contact',
+              _personSnapshotContact(resolutionDetails),
+            ),
           ],
         ),
         PrintSection(
@@ -587,15 +1108,21 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
             MapEntry('Claimant Name', '${latestClaim?['claimer_name'] ?? '-'}'),
             MapEntry('Claim Phone', '${latestClaim?['claimer_phone'] ?? '-'}'),
             MapEntry('Claim Status', '${latestClaim?['status'] ?? '-'}'),
-            MapEntry('OTP Verified', latestClaim?['otp_verified'] == true ? 'Yes' : 'No'),
+            MapEntry(
+              'OTP Verified',
+              latestClaim?['otp_verified'] == true ? 'Yes' : 'No',
+            ),
             MapEntry('Ownership Proof', proofSummary),
           ],
         ),
         PrintSection(
           title: 'Resolution Details',
           fields: [
-            MapEntry('Resolved To', '${latestClaim?['claimer_name'] ?? data['matched_full_name'] ?? '-'}'),
-            MapEntry('Resolved At', _dateTimeLabel(data['resolved_at']?.toString())),
+            MapEntry('Resolved To', _personSnapshotLabel(resolutionDetails)),
+            MapEntry(
+              'Resolved At',
+              _dateTimeLabel(data['resolved_at']?.toString()),
+            ),
             MapEntry('Resolved By', '${data['resolved_by_name'] ?? '-'}'),
             MapEntry('Final Status', '${data['status'] ?? '-'}'),
           ],
@@ -609,7 +1136,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   final row = entry.value;
                   return MapEntry(
                     'Notification $idx',
-                    '${row['recipient'] ?? '-'} | ${row['channel'] ?? '-'} | ${_dateTimeLabel(row['sent_at']?.toString())} | ${row['status'] ?? '-'}',
+                    '${_personSnapshotLabel(_personSnapshot(row['recipient_details']))} | ${row['channel'] ?? '-'} | ${_dateTimeLabel(row['sent_at']?.toString())} | ${row['status'] ?? '-'}',
                   );
                 }).toList(),
         ),
@@ -618,7 +1145,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(printed ? 'Print dialog opened.' : 'Printing failed.')),
+      SnackBar(
+        content: Text(printed ? 'Print dialog opened.' : 'Printing failed.'),
+      ),
     );
   }
 
@@ -627,7 +1156,11 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+        ),
       ),
     );
   }
@@ -646,18 +1179,35 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              border: isLast ? null : const Border(bottom: BorderSide(color: AppColors.lightBlueFill)),
+              border: isLast
+                  ? null
+                  : const Border(
+                      bottom: BorderSide(color: AppColors.lightBlueFill),
+                    ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
                   width: 126,
-                  child: Text(row.key, style: TextStyle(fontSize: 12, color: Colors.grey[700], fontWeight: FontWeight.w600)),
+                  child: Text(
+                    row.key,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[700],
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(row.value, style: const TextStyle(fontSize: 13, color: AppColors.textPrimary)),
+                  child: Text(
+                    row.value,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -667,38 +1217,392 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     );
   }
 
+  Map<String, dynamic> _claimProofAnswers(Map<String, dynamic> claim) {
+    final proofRaw = claim['proof_answers'];
+    if (proofRaw is String && proofRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(proofRaw);
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        }
+      } catch (_) {}
+    } else if (proofRaw is Map<String, dynamic>) {
+      return proofRaw;
+    }
+
+    return const {};
+  }
+
+  String _claimProofSummary(Map<String, dynamic> claim) {
+    final proof = _claimProofAnswers(claim);
+    if (proof.isEmpty) {
+      return '-';
+    }
+    return proof.entries
+        .map((entry) => '${_adminFormatLabel(entry.key)}: ${entry.value}')
+        .join('\n');
+  }
+
+  Widget _claimantsSection(
+    List<Map<String, dynamic>> claims, {
+    required bool canRemoveClaims,
+    required Future<void> Function(Map<String, dynamic> claim) onRemoveClaim,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.lightBlueFill),
+      ),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        initiallyExpanded: claims.length > 1,
+        title: Text(
+          'All Claimants (${claims.length})',
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppColors.primary,
+          ),
+        ),
+        subtitle: Text(
+          canRemoveClaims
+              ? 'Remove invalid claimants to return the case to the correct workflow state.'
+              : 'Review every claimant on this case.',
+          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+        ),
+        children: claims.map((claim) {
+          final proofSummary = _claimProofSummary(claim);
+          return Container(
+            margin: const EdgeInsets.only(top: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF9FBFD),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.lightBlueFill),
+            ),
+            child: Column(
+              children: [
+                _caseDetailTable([
+                  MapEntry('Claimant Name', '${claim['claimer_name'] ?? '-'}'),
+                  MapEntry('Phone', '${claim['claimer_phone'] ?? '-'}'),
+                  MapEntry('Claim Status', '${claim['status'] ?? '-'}'),
+                  MapEntry(
+                    'OTP Verified',
+                    claim['otp_verified'] == true ? 'Yes' : 'No',
+                  ),
+                  MapEntry(
+                    'Claimed At',
+                    _dateTimeLabel(claim['created_at']?.toString()),
+                  ),
+                  MapEntry('Ownership Proof', proofSummary),
+                ]),
+                if (canRemoveClaims && claim['status'] != 'REJECTED')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: () => onRemoveClaim(claim),
+                        icon: const Icon(
+                          Icons.person_remove_outlined,
+                          size: 16,
+                        ),
+                        label: const Text('Remove Claimant'),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _loadDeletedBackups({
+    int pageSize = 200,
+  }) async {
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/admin/deleted-backups',
+          queryParameters: {'pageSize': pageSize},
+        );
+
+    return ((res.data?['data'] as List?) ?? const [])
+        .map((entry) => entry as Map<String, dynamic>)
+        .toList();
+  }
+
+  Future<void> _restoreDeletedBackup(int backupId) async {
+    try {
+      final res = await context.read<AuthController>().apiService.client.post(
+        '/admin/deleted-backups/$backupId/restore',
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['reference_code'] ?? 'Item'} returned to the case list.',
+          ),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Restore failed')
+          : 'Restore failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _showDeletedBackupDetailsById(int backupId) async {
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>('/admin/deleted-backups/$backupId');
+    final data = res.data ?? const <String, dynamic>{};
+    final payload = (data['payload'] as Map<String, dynamic>? ?? const {});
+    final caseData = payload['case'] as Map<String, dynamic>? ?? const {};
+    final claims = (payload['claims'] as List<dynamic>? ?? const []).length;
+    final notifications =
+        (payload['notifications'] as List<dynamic>? ?? const []).length;
+    final inventory =
+        (payload['inventory'] as List<dynamic>? ?? const []).length;
+    final audits = (payload['audits'] as List<dynamic>? ?? const []).length;
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Deleted Backup ${data['reference_code'] ?? '-'}'),
+        content: SizedBox(
+          width: 640,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _statTile('Reference', '${data['reference_code'] ?? '-'}'),
+                _statTile(
+                  'Deleted At',
+                  _dateTimeLabel(data['deleted_at']?.toString()),
+                ),
+                _statTile('Deleted By', '${data['deleted_by_name'] ?? '-'}'),
+                _statTile('Reason', '${data['delete_reason'] ?? '-'}'),
+                const SizedBox(height: 12),
+                Text(
+                  'Backed Up Case',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _statTile('Title', '${caseData['title'] ?? '-'}'),
+                _statTile(
+                  'Item Type',
+                  _adminFormatLabel('${caseData['item_type'] ?? '-'}'),
+                ),
+                _statTile(
+                  'Status Before Delete',
+                  '${caseData['status'] ?? '-'}',
+                ),
+                _statTile(
+                  'Location',
+                  '${caseData['district'] ?? '-'} / ${caseData['sector'] ?? '-'}',
+                ),
+                _statTile('Claims Saved', '$claims'),
+                _statTile('Notifications Saved', '$notifications'),
+                _statTile('Inventory Rows Saved', '$inventory'),
+                _statTile('Audit Rows Saved', '$audits'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _restoreDeletedBackup(backupId);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.restore, size: 16),
+            label: const Text('Return to Case List'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDeletedBackupsBrowser() async {
+    final rows = await _loadDeletedBackups();
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Deleted Backups (${rows.length})'),
+        content: SizedBox(
+          width: 920,
+          height: 480,
+          child: rows.isEmpty
+              ? Center(
+                  child: Text(
+                    'No deleted backups found.',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                )
+              : PortalDataTable(
+                  minWidth: 860,
+                  emptyLabel: 'No deleted backups found.',
+                  columns: const [
+                    PortalTableColumn(label: 'Reference'),
+                    PortalTableColumn(label: 'Deleted At'),
+                    PortalTableColumn(label: 'Deleted By'),
+                    PortalTableColumn(label: 'Reason'),
+                  ],
+                  rows: rows.map((row) {
+                    return PortalTableRow(
+                      onTap: () async {
+                        Navigator.pop(context);
+                        await _showDeletedBackupDetailsById(
+                          (row['id'] as num).toInt(),
+                        );
+                      },
+                      cells: [
+                        Text('${row['reference_code'] ?? '-'}'),
+                        Text(_dateTimeLabel(row['deleted_at']?.toString())),
+                        Text('${row['deleted_by_name'] ?? '-'}'),
+                        Text(
+                          '${row['delete_reason'] ?? '-'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteCaseWithBackup(FoundCase item) async {
+    try {
+      final res = await context.read<AuthController>().apiService.client.delete(
+        '/cases/${item.id}',
+        data: {'reason': 'Deleted from admin portal'},
+      );
+      final backupId = (res.data is Map && res.data['backup_id'] is num)
+          ? (res.data['backup_id'] as num).toInt()
+          : null;
+
+      if (!mounted) return;
+      Navigator.pop(context);
+      await _load();
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            backupId == null
+                ? 'Case deleted and backed up.'
+                : 'Case deleted and backed up as #$backupId.',
+          ),
+        ),
+      );
+
+      if (backupId != null) {
+        await _showDeletedBackupDetailsById(backupId);
+      }
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Delete failed')
+          : 'Delete failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
   Future<void> _showCaseDetails(FoundCase item) async {
     final api = context.read<AuthController>().apiService.client;
     final res = await api.get<Map<String, dynamic>>('/cases/${item.id}');
     final data = res.data ?? {};
-    final notifications = (data['notifications'] as List<dynamic>? ?? const []).map((entry) => entry as Map<String, dynamic>).toList();
-    final claims = (data['claims'] as List<dynamic>? ?? const []).map((entry) => entry as Map<String, dynamic>).toList();
+    final notifications = (data['notifications'] as List<dynamic>? ?? const [])
+        .map((entry) => entry as Map<String, dynamic>)
+        .toList();
+    final claims = (data['claims'] as List<dynamic>? ?? const [])
+        .map((entry) => entry as Map<String, dynamic>)
+        .toList();
     final latestClaim = claims.isNotEmpty ? claims.first : null;
-    Map<String, dynamic> latestProof = const {};
-    if (latestClaim?['proof_answers'] is String && (latestClaim?['proof_answers'] as String).isNotEmpty) {
-      try {
-        final decoded = jsonDecode(latestClaim?['proof_answers'] as String);
-        if (decoded is Map<String, dynamic>) {
-          latestProof = decoded;
-        }
-      } catch (_) {}
-    } else if (latestClaim?['proof_answers'] is Map<String, dynamic>) {
-      latestProof = latestClaim?['proof_answers'] as Map<String, dynamic>;
-    }
-    final proofSummary = latestProof.isEmpty
+    final finderDetails = _personSnapshot(data['finder_details']);
+    final latestClaimDetails = _personSnapshot(data['latest_claim_details']);
+    final lastNotifiedDetails = _personSnapshot(data['last_notified_details']);
+    final resolutionDetails = _personSnapshot(data['resolution_details']);
+    final proofSummary = latestClaim == null
         ? '-'
-        : latestProof.entries.map((entry) => '${_adminFormatLabel(entry.key)}: ${entry.value}').join('\n');
+        : _claimProofSummary(latestClaim);
     final status = '${data['status'] ?? item.status}';
     final matchedName = data['matched_full_name']?.toString();
     final matchedPhone = data['matched_phone']?.toString();
     final matchedEmail = data['matched_email']?.toString();
-    final hasMatchedContact = (matchedPhone != null && matchedPhone.trim().isNotEmpty) || (matchedEmail != null && matchedEmail.trim().isNotEmpty);
-    final canNotify = matchedName != null && hasMatchedContact && !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
-    final canVerify = const {'MATCHED', 'NOTIFIED', 'CLAIM_SUBMITTED'}.contains(status);
-    final canResolve = const {'READY_FOR_PICKUP', 'VERIFIED', 'NOTIFIED'}.contains(status);
-    final canRevert = const {'RESOLVED', 'READY_FOR_PICKUP', 'VERIFIED', 'NOTIFIED', 'CLAIM_SUBMITTED', 'ESCALATED'}.contains(status);
-    final canEscalate = !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
-    final currentMatchedPersonId = data['matched_person_id'] is num ? (data['matched_person_id'] as num).toInt() : null;
+    final hasMatchedContact =
+        (matchedPhone != null && matchedPhone.trim().isNotEmpty) ||
+        (matchedEmail != null && matchedEmail.trim().isNotEmpty);
+    final canNotify =
+        matchedName != null &&
+        hasMatchedContact &&
+        !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
+    final canVerify = const {
+      'MATCHED',
+      'NOTIFIED',
+      'CLAIM_SUBMITTED',
+    }.contains(status);
+    final canResolve = const {
+      'READY_FOR_PICKUP',
+      'VERIFIED',
+      'NOTIFIED',
+      'CLAIM_SUBMITTED',
+      'ESCALATED',
+    }.contains(status);
+    final canRevert = const {
+      'RESOLVED',
+      'READY_FOR_PICKUP',
+      'VERIFIED',
+      'NOTIFIED',
+      'CLAIM_SUBMITTED',
+      'ESCALATED',
+    }.contains(status);
+    final canEscalate = !const {
+      'RESOLVED',
+      'ESCALATED',
+      'ARCHIVED',
+    }.contains(status);
+    final canDelete = context.read<AuthController>().role == 'ADMIN';
+    final currentMatchedPersonId = data['matched_person_id'] is num
+        ? (data['matched_person_id'] as num).toInt()
+        : null;
     final registrySearchCtrl = TextEditingController(
       text: matchedName ?? data['document_number']?.toString() ?? '',
     );
@@ -739,7 +1643,15 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text('Case ${data['reference_code'] ?? item.referenceCode}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                    Expanded(
+                      child: Text(
+                        'Case ${data['reference_code'] ?? item.referenceCode}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
                     StatusChip(status: status),
                   ],
                 ),
@@ -750,73 +1662,220 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _caseSectionTitle('Item Details'),
-                        if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
-                          _adminCasePhotoPreview(context, data['photo_path']?.toString()),
+                        if ((data['photo_path']?.toString().isNotEmpty ??
+                            false)) ...[
+                          _adminCasePhotoPreview(
+                            context,
+                            data['photo_path']?.toString(),
+                          ),
                           const SizedBox(height: 14),
                         ],
                         _caseDetailTable([
-                          MapEntry('Reference', '${data['reference_code'] ?? item.referenceCode}'),
+                          MapEntry(
+                            'Reference',
+                            '${data['reference_code'] ?? item.referenceCode}',
+                          ),
                           MapEntry('Item Name', '${data['title'] ?? '-'}'),
-                          MapEntry('Item Type', _adminFormatLabel('${data['item_type'] ?? item.itemType}')),
-                          MapEntry('Status', '${data['status'] ?? item.status}'),
-                          MapEntry('Location', '${data['district'] ?? item.district} / ${data['sector'] ?? item.sector}'),
-                          MapEntry('Found Date', _dateLabel(data['found_date']?.toString())),
-                          MapEntry('Submitted', _dateTimeLabel(data['created_at']?.toString())),
-                          MapEntry('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
-                          MapEntry('Matched Lost Report', '${data['matched_lost_reference'] ?? '-'}'),
-                          MapEntry('Matched Person', '${data['matched_full_name'] ?? '-'}'),
-                          MapEntry('Description', '${data['description'] ?? '-'}'),
+                          MapEntry(
+                            'Item Type',
+                            _adminFormatLabel(
+                              '${data['item_type'] ?? item.itemType}',
+                            ),
+                          ),
+                          MapEntry(
+                            'Status',
+                            '${data['status'] ?? item.status}',
+                          ),
+                          MapEntry(
+                            'Location',
+                            '${data['district'] ?? item.district} / ${data['sector'] ?? item.sector}',
+                          ),
+                          MapEntry(
+                            'Found Date',
+                            _dateLabel(data['found_date']?.toString()),
+                          ),
+                          MapEntry(
+                            'Submitted',
+                            _dateTimeLabel(data['created_at']?.toString()),
+                          ),
+                          MapEntry(
+                            'Pickup Point',
+                            '${data['pickup_point_name'] ?? '-'}',
+                          ),
+                          MapEntry(
+                            'Matched Lost Report',
+                            '${data['matched_lost_reference'] ?? '-'}',
+                          ),
+                          MapEntry(
+                            'Matched Person',
+                            '${data['matched_full_name'] ?? '-'}',
+                          ),
+                          MapEntry(
+                            'Description',
+                            '${data['description'] ?? '-'}',
+                          ),
                         ]),
                         const SizedBox(height: 18),
                         const Divider(height: 1),
                         const SizedBox(height: 18),
+                        _caseSectionTitle('People Flow'),
+                        _personStageCard(
+                          'Found / Brought By',
+                          finderDetails,
+                          emptyLabel: 'No finder details were recorded.',
+                        ),
+                        _personStageCard(
+                          'Latest Claimant',
+                          latestClaimDetails,
+                          emptyLabel: 'No claim has been submitted yet.',
+                        ),
+                        _personStageCard(
+                          'Latest Notified Recipient',
+                          lastNotifiedDetails,
+                          emptyLabel:
+                              'No notification recipient has been recorded.',
+                        ),
+                        _personStageCard(
+                          'Resolved To',
+                          resolutionDetails,
+                          emptyLabel: 'This item has not been resolved yet.',
+                        ),
+                        const SizedBox(height: 8),
                         _caseSectionTitle('Claimant Details'),
                         if (latestClaim == null)
-                          Text('No claim has been submitted yet.', style: TextStyle(color: Colors.grey[600], fontSize: 13))
-                        else
+                          Text(
+                            'No claim has been submitted yet.',
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 13,
+                            ),
+                          )
+                        else ...[
                           _caseDetailTable([
-                            MapEntry('Claimant Name', '${latestClaim['claimer_name'] ?? '-'}'),
-                            MapEntry('Phone', '${latestClaim['claimer_phone'] ?? '-'}'),
-                            MapEntry('Claim Status', '${latestClaim['status'] ?? '-'}'),
-                            MapEntry('OTP Verified', latestClaim['otp_verified'] == true ? 'Yes' : 'No'),
-                            MapEntry('Claimed At', _dateTimeLabel(latestClaim['created_at']?.toString())),
+                            MapEntry(
+                              'Latest Claimant',
+                              '${latestClaim['claimer_name'] ?? '-'}',
+                            ),
+                            MapEntry(
+                              'Phone',
+                              '${latestClaim['claimer_phone'] ?? '-'}',
+                            ),
+                            MapEntry(
+                              'Claim Status',
+                              '${latestClaim['status'] ?? '-'}',
+                            ),
+                            MapEntry(
+                              'OTP Verified',
+                              latestClaim['otp_verified'] == true
+                                  ? 'Yes'
+                                  : 'No',
+                            ),
+                            MapEntry(
+                              'Claimed At',
+                              _dateTimeLabel(
+                                latestClaim['created_at']?.toString(),
+                              ),
+                            ),
                             MapEntry('Ownership Proof', proofSummary),
                           ]),
+                          const SizedBox(height: 12),
+                          _claimantsSection(
+                            claims,
+                            canRemoveClaims:
+                                status == 'ESCALATED' && claims.length > 1,
+                            onRemoveClaim: (claim) => _runCaseAction(
+                              action: () => api.delete(
+                                '/cases/${item.id}/claims/${claim['id']}',
+                              ),
+                              successMessage:
+                                  'Claimant removed. Case status recalculated.',
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 18),
                         const Divider(height: 1),
                         const SizedBox(height: 18),
                         _caseSectionTitle('Resolution Details'),
                         if (status != 'RESOLVED')
-                          Text('This item has not been resolved yet.', style: TextStyle(color: Colors.grey[600], fontSize: 13))
+                          Text(
+                            'This item has not been resolved yet.',
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 13,
+                            ),
+                          )
                         else
                           _caseDetailTable([
-                            MapEntry('Resolved To', '${latestClaim?['claimer_name'] ?? data['matched_full_name'] ?? '-'}'),
-                            MapEntry('Resolved At', _dateTimeLabel(data['resolved_at']?.toString())),
-                            MapEntry('Resolved By', '${data['resolved_by_name'] ?? '-'}'),
-                            MapEntry('Final Status', '${data['status'] ?? '-'}'),
+                            MapEntry(
+                              'Resolved To',
+                              _personSnapshotLabel(resolutionDetails),
+                            ),
+                            MapEntry(
+                              'Resolved At',
+                              _dateTimeLabel(data['resolved_at']?.toString()),
+                            ),
+                            MapEntry(
+                              'Resolved By',
+                              '${data['resolved_by_name'] ?? '-'}',
+                            ),
+                            MapEntry(
+                              'Final Status',
+                              '${data['status'] ?? '-'}',
+                            ),
                           ]),
                         const SizedBox(height: 18),
                         const Divider(height: 1),
                         const SizedBox(height: 18),
                         _caseSectionTitle('Notification History'),
                         if (notifications.isEmpty)
-                          Text('No notifications yet.', style: TextStyle(color: Colors.grey[600], fontSize: 13))
+                          Text(
+                            'No notifications yet.',
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 13,
+                            ),
+                          )
                         else
-                          ...notifications.map((entry) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _caseDetailTable([
-                                  MapEntry('Recipient', '${entry['recipient'] ?? '-'}'),
-                                  MapEntry('Channel', '${entry['channel'] ?? '-'}'),
-                                  MapEntry('Sent At', _dateTimeLabel(entry['sent_at']?.toString())),
-                                  MapEntry('Status', '${entry['status'] ?? '-'}'),
-                                ]),
-                              )),
+                          ...notifications.map(
+                            (entry) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _caseDetailTable([
+                                MapEntry(
+                                  'Recipient',
+                                  _personSnapshotLabel(
+                                    _personSnapshot(entry['recipient_details']),
+                                  ),
+                                ),
+                                MapEntry(
+                                  'Contact',
+                                  _personSnapshotContact(
+                                    _personSnapshot(entry['recipient_details']),
+                                  ),
+                                ),
+                                MapEntry(
+                                  'Channel',
+                                  '${entry['channel'] ?? '-'}',
+                                ),
+                                MapEntry(
+                                  'Sent At',
+                                  _dateTimeLabel(entry['sent_at']?.toString()),
+                                ),
+                                MapEntry('Status', '${entry['status'] ?? '-'}'),
+                              ]),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                SizedBox(width: double.infinity, child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ),
               ],
             );
 
@@ -824,7 +1883,14 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                  const Text(
+                    'Actions',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => _printCaseDetails(data, latestClaim),
@@ -833,41 +1899,70 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
-                    onPressed: canNotify ? () => _runCaseAction(
-                      action: () => api.post('/cases/${item.id}/notify'),
-                      successMessage: 'Notification sent.',
-                    ) : null,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                    onPressed: canNotify
+                        ? () => _runCaseAction(
+                            action: () => api.post('/cases/${item.id}/notify'),
+                            successMessage: 'Notification sent.',
+                          )
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     icon: const Icon(Icons.notification_add, size: 16),
                     label: const Text('Notify'),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
-                    onPressed: canVerify ? () => _runCaseAction(
-                      action: () => api.post('/cases/${item.id}/verify', data: {'method': 'MANUAL'}),
-                      successMessage: 'Case verified.',
-                    ) : null,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                    onPressed: canVerify
+                        ? () => _runCaseAction(
+                            action: () => api.post(
+                              '/cases/${item.id}/verify',
+                              data: {'method': 'MANUAL'},
+                            ),
+                            successMessage: 'Case verified.',
+                          )
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     icon: const Icon(Icons.verified, size: 16),
                     label: const Text('Verify'),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
-                    onPressed: canResolve ? () => _runCaseAction(
-                      action: () => api.post('/cases/${item.id}/resolve', data: {'notes': 'Released by admin'}),
-                      successMessage: 'Case resolved.',
-                    ) : null,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                    onPressed: canResolve
+                        ? () => _showResolveDialog(item, data, claims)
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     icon: const Icon(Icons.check_circle, size: 16),
                     label: const Text('Resolve'),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
-                    onPressed: canRevert ? () => _runCaseAction(
-                      action: () => api.post('/cases/${item.id}/revert', data: {'reason': 'Manual revert from admin portal'}),
-                      successMessage: 'Case reverted.',
-                    ) : null,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                    onPressed: canRevert
+                        ? () => _runCaseAction(
+                            action: () => api.post(
+                              '/cases/${item.id}/revert',
+                              data: {
+                                'reason': 'Manual revert from admin portal',
+                              },
+                            ),
+                            successMessage: 'Case reverted.',
+                          )
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     icon: const Icon(Icons.undo, size: 16),
                     label: const Text('Revert'),
                   ),
@@ -875,35 +1970,91 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   OutlinedButton.icon(
                     onPressed: canEscalate
                         ? () => _runCaseAction(
-                              action: () => api.post('/cases/${item.id}/escalate', data: {'reason': 'Manual escalation from admin portal'}),
-                              successMessage: 'Case escalated.',
-                            )
+                            action: () => api.post(
+                              '/cases/${item.id}/escalate',
+                              data: {
+                                'reason': 'Manual escalation from admin portal',
+                              },
+                            ),
+                            successMessage: 'Case escalated.',
+                          )
                         : null,
-                    icon: const Icon(Icons.warning_amber, size: 16, color: Colors.orange),
-                    label: const Text('Escalate', style: TextStyle(color: Colors.orange)),
+                    icon: const Icon(
+                      Icons.warning_amber,
+                      size: 16,
+                      color: Colors.orange,
+                    ),
+                    label: const Text(
+                      'Escalate',
+                      style: TextStyle(color: Colors.orange),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: () => _runCaseAction(
-                      action: () => api.post('/cases/${item.id}/status', data: {'status': 'ARCHIVED', 'reason': 'Archived from all cases'}),
+                      action: () => api.post(
+                        '/cases/${item.id}/status',
+                        data: {
+                          'status': 'ARCHIVED',
+                          'reason': 'Archived from all cases',
+                        },
+                      ),
                       successMessage: 'Case archived.',
                     ),
                     icon: const Icon(Icons.archive_outlined, size: 16),
                     label: const Text('Archive'),
                   ),
+                  if (canDelete) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => _deleteCaseWithBackup(item),
+                      icon: const Icon(
+                        Icons.backup_outlined,
+                        size: 16,
+                        color: Colors.red,
+                      ),
+                      label: const Text(
+                        'Backup Selected Item',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _showDeletedBackupsBrowser,
+                      icon: const Icon(
+                        Icons.delete_sweep_outlined,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      label: const Text('Open Backups'),
+                    ),
+                  ],
                   const SizedBox(height: 18),
-                  const Text('Admin Status Override', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  const Text(
+                    'Admin Status Override',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: selectedStatus,
                     decoration: InputDecoration(
                       labelText: 'Status',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                       isDense: true,
                     ),
                     items: _statusOptions
-                        .map((value) => DropdownMenuItem(value: value, child: Text(_adminFormatLabel(value), overflow: TextOverflow.ellipsis)))
+                        .map(
+                          (value) => DropdownMenuItem(
+                            value: value,
+                            child: Text(
+                              _adminFormatLabel(value),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
@@ -911,14 +2062,25 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       }
                     },
                   ),
-                  if (selectedStatus == 'MATCHED' || selectedStatus == 'NOTIFIED') ...[
+                  if (selectedStatus == 'RESOLVED')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Use the Resolve action above so the recipient details are recorded.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                      ),
+                    ),
+                  if (selectedStatus == 'MATCHED' ||
+                      selectedStatus == 'NOTIFIED') ...[
                     const SizedBox(height: 12),
                     TextField(
                       controller: registrySearchCtrl,
                       decoration: InputDecoration(
                         labelText: 'Search Registry Person',
                         hintText: 'Name or document number',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                         isDense: true,
                       ),
                       onSubmitted: (_) => reloadRegistryOptions(),
@@ -935,46 +2097,77 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       child: registryLoading
                           ? const Center(child: CircularProgressIndicator())
                           : registryOptions.isEmpty
-                              ? Center(child: Text('No registry match found.', style: TextStyle(color: Colors.grey[600])))
-                              : ListView.separated(
-                                  itemCount: registryOptions.length,
-                                  separatorBuilder: (_, __) => const Divider(height: 1),
-                                  itemBuilder: (_, index) {
-                                    final row = registryOptions[index];
-                                    final rowId = (row['id'] as num).toInt();
-                                    return RadioListTile<int>(
-                                      value: rowId,
-                                      groupValue: selectedRegistryId,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text('${row['full_name'] ?? '-'}', style: const TextStyle(fontSize: 13)),
-                                      subtitle: Text(
-                                        '${row['document_type'] ?? '-'} • ${row['document_number'] ?? '-'}',
-                                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                                      ),
-                                      onChanged: (value) {
-                                        setModalState(() => selectedRegistryId = value);
-                                      },
+                          ? Center(
+                              child: Text(
+                                'No registry match found.',
+                                style: TextStyle(color: Colors.grey[600]),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: registryOptions.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (_, index) {
+                                final row = registryOptions[index];
+                                final rowId = (row['id'] as num).toInt();
+                                return RadioListTile<int>(
+                                  value: rowId,
+                                  groupValue: selectedRegistryId,
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    '${row['full_name'] ?? '-'}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  subtitle: Text(
+                                    '${row['document_type'] ?? '-'} • ${row['document_number'] ?? '-'}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                  onChanged: (value) {
+                                    setModalState(
+                                      () => selectedRegistryId = value,
                                     );
                                   },
-                                ),
+                                );
+                              },
+                            ),
                     ),
                   ],
                   const SizedBox(height: 10),
                   ElevatedButton(
-                    onPressed: ((selectedStatus == status) &&
-                                ((selectedStatus != 'MATCHED' && selectedStatus != 'NOTIFIED') || selectedRegistryId == currentMatchedPersonId)) ||
-                            ((selectedStatus == 'MATCHED' || selectedStatus == 'NOTIFIED') && selectedRegistryId == null)
+                    onPressed: selectedStatus == 'RESOLVED'
+                        ? null
+                        : ((selectedStatus == status) &&
+                                  ((selectedStatus != 'MATCHED' &&
+                                          selectedStatus != 'NOTIFIED') ||
+                                      selectedRegistryId ==
+                                          currentMatchedPersonId)) ||
+                              ((selectedStatus == 'MATCHED' ||
+                                      selectedStatus == 'NOTIFIED') &&
+                                  selectedRegistryId == null)
                         ? null
                         : () => _runCaseAction(
-                              action: () => api.post('/cases/${item.id}/status', data: {
+                            action: () => api.post(
+                              '/cases/${item.id}/status',
+                              data: {
                                 'status': selectedStatus,
-                                if (selectedStatus == 'MATCHED' || selectedStatus == 'NOTIFIED') 'matched_person_id': selectedRegistryId,
-                                'reason': 'Admin status override from All Cases',
-                              }),
-                              successMessage: 'Case status updated.',
+                                if (selectedStatus == 'MATCHED' ||
+                                    selectedStatus == 'NOTIFIED')
+                                  'matched_person_id': selectedRegistryId,
+                                'reason':
+                                    'Admin status override from All Cases',
+                              },
                             ),
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                            successMessage: 'Case status updated.',
+                          ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                    ),
                     child: const Text('Apply Status'),
                   ),
                 ],
@@ -983,7 +2176,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
 
             return Dialog(
               clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: SizedBox(
                 width: dialogWidth,
                 height: dialogHeight,
@@ -1015,6 +2210,246 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     registrySearchCtrl.dispose();
   }
 
+  Future<void> _showResolveDialog(
+    FoundCase item,
+    Map<String, dynamic> data,
+    List<Map<String, dynamic>> claims,
+  ) async {
+    final api = context.read<AuthController>().apiService.client;
+    final activeClaims = claims
+        .where((claim) => '${claim['status'] ?? ''}' != 'REJECTED')
+        .toList();
+    final matchedPersonId = data['matched_person_id'] is num
+        ? (data['matched_person_id'] as num).toInt()
+        : null;
+    final matchedLostCaseId = data['matched_lost_case_id'] is num
+        ? (data['matched_lost_case_id'] as num).toInt()
+        : null;
+
+    final manualNameCtrl = TextEditingController();
+    final manualPhoneCtrl = TextEditingController();
+    final manualEmailCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+
+    final options = <Map<String, dynamic>>[
+      ...activeClaims.map(
+        (claim) => {
+          'id': 'CLAIM_${claim['id']}',
+          'type': 'CLAIM',
+          'title': '${claim['claimer_name'] ?? '-'}',
+          'subtitle': 'Claimant • ${claim['claimer_phone'] ?? '-'}',
+          'claim_id': claim['id'],
+        },
+      ),
+      if (matchedPersonId != null)
+        {
+          'id': 'REGISTRY',
+          'type': 'REGISTRY',
+          'title': '${data['matched_full_name'] ?? '-'}',
+          'subtitle':
+              'Registry match • ${data['matched_phone'] ?? data['matched_email'] ?? '-'}',
+          'registry_person_id': matchedPersonId,
+        },
+      if (matchedLostCaseId != null)
+        {
+          'id': 'LOST_REPORT',
+          'type': 'LOST_REPORT',
+          'title': '${data['matched_lost_reporter_name'] ?? '-'}',
+          'subtitle':
+              'Lost report owner • ${data['matched_lost_reporter_phone'] ?? '-'}',
+          'lost_case_id': matchedLostCaseId,
+        },
+      {
+        'id': 'MANUAL',
+        'type': 'MANUAL',
+        'title': 'New person',
+        'subtitle': 'Enter recipient details manually',
+      },
+    ];
+
+    String selectedId = options.isNotEmpty
+        ? '${options.first['id']}'
+        : 'MANUAL';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final selected = options.firstWhere(
+              (option) => '${option['id']}' == selectedId,
+              orElse: () => options.last,
+            );
+            final isManual = '${selected['type']}' == 'MANUAL';
+
+            return AlertDialog(
+              title: const Text('Resolve Item To'),
+              content: SizedBox(
+                width: 560,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Choose who received this item, then confirm the handover details.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: 12),
+                      ...options.map(
+                        (option) => RadioListTile<String>(
+                          value: '${option['id']}',
+                          groupValue: selectedId,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('${option['title']}'),
+                          subtitle: Text('${option['subtitle']}'),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setModalState(() => selectedId = value);
+                            }
+                          },
+                        ),
+                      ),
+                      if (isManual) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: manualNameCtrl,
+                          decoration: InputDecoration(
+                            labelText: 'Recipient Name',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: manualPhoneCtrl,
+                          decoration: InputDecoration(
+                            labelText: 'Recipient Phone',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: manualEmailCtrl,
+                          decoration: InputDecoration(
+                            labelText: 'Recipient Email',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: noteCtrl,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: 'Resolution Note',
+                          helperText:
+                              'Optional handover note, ID check note, or explanation.',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final dialogMessenger = ScaffoldMessenger.of(dialogContext);
+                    final dialogNavigator = Navigator.of(dialogContext);
+                    final pageNavigator = Navigator.of(this.context);
+                    final payload = <String, dynamic>{
+                      'source': selected['type'],
+                      if (selected['claim_id'] != null)
+                        'claim_id': selected['claim_id'],
+                      if (selected['registry_person_id'] != null)
+                        'registry_person_id': selected['registry_person_id'],
+                      if (selected['lost_case_id'] != null)
+                        'lost_case_id': selected['lost_case_id'],
+                      if (noteCtrl.text.trim().isNotEmpty)
+                        'note': noteCtrl.text.trim(),
+                    };
+
+                    if (isManual) {
+                      if (manualNameCtrl.text.trim().isEmpty) {
+                        dialogMessenger.showSnackBar(
+                          const SnackBar(
+                            content: Text('Recipient name is required.'),
+                          ),
+                        );
+                        return;
+                      }
+                      payload['name'] = manualNameCtrl.text.trim();
+                      if (manualPhoneCtrl.text.trim().isNotEmpty) {
+                        payload['phone'] = manualPhoneCtrl.text.trim();
+                      }
+                      if (manualEmailCtrl.text.trim().isNotEmpty) {
+                        payload['email'] = manualEmailCtrl.text.trim();
+                      }
+                    }
+
+                    try {
+                      await api.post(
+                        '/cases/${item.id}/resolve',
+                        data: {
+                          'notes': noteCtrl.text.trim().isEmpty
+                              ? 'Released by admin'
+                              : noteCtrl.text.trim(),
+                          'resolution_recipient': payload,
+                        },
+                      );
+                      if (!mounted) return;
+                      dialogNavigator.pop();
+                      pageNavigator.pop();
+                      await _load();
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(content: Text('Case resolved.')),
+                      );
+                    } on DioException catch (e) {
+                      if (!mounted) return;
+                      final msg = (e.response?.data is Map)
+                          ? (e.response!.data['message'] ?? 'Action failed')
+                          : 'Action failed';
+                      dialogMessenger.showSnackBar(
+                        SnackBar(content: Text(msg.toString())),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  child: const Text('Resolve'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    manualNameCtrl.dispose();
+    manualPhoneCtrl.dispose();
+    manualEmailCtrl.dispose();
+    noteCtrl.dispose();
+  }
+
   Future<void> _runCaseAction({
     required Future<Response<dynamic>> Function() action,
     required String successMessage,
@@ -1025,13 +2460,17 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       Navigator.pop(context);
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
     } on DioException catch (e) {
       if (!mounted) return;
       final msg = (e.response?.data is Map)
           ? (e.response!.data['message'] ?? 'Action failed')
           : 'Action failed';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
     }
   }
 
@@ -1041,7 +2480,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
-        final tableHeight = compact ? 320.0 : _adminViewportTableHeight(constraints, reservedHeight: 190);
+        final tableHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 190);
         final content = Column(
           children: [
             Wrap(
@@ -1052,7 +2493,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   width: 220,
                   child: TextField(
                     controller: _searchCtrl,
-                    decoration: InputDecoration(labelText: 'Search case', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    decoration: InputDecoration(
+                      labelText: 'Search case',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      isDense: true,
+                    ),
                     onSubmitted: (_) => _load(),
                   ),
                 ),
@@ -1061,20 +2508,81 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: _status ?? '',
-                    decoration: InputDecoration(labelText: 'Status', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    decoration: InputDecoration(
+                      labelText: 'Status',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      isDense: true,
+                    ),
                     items: const [
-                      DropdownMenuItem(value: '', child: Text('All statuses', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'UNMATCHED', child: Text('Unmatched', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'MATCHED', child: Text('Matched', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'NOTIFIED', child: Text('Notified', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'CLAIM_SUBMITTED', child: Text('Claim Submitted', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'READY_FOR_PICKUP', child: Text('Ready for Pickup', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'RESOLVED', child: Text('Resolved', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'ESCALATED', child: Text('Escalated', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'ARCHIVED', child: Text('Archived', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text(
+                          'All statuses',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'UNMATCHED',
+                        child: Text(
+                          'Unmatched',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'MATCHED',
+                        child: Text('Matched', overflow: TextOverflow.ellipsis),
+                      ),
+                      DropdownMenuItem(
+                        value: 'NOTIFIED',
+                        child: Text(
+                          'Notified',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'CLAIM_SUBMITTED',
+                        child: Text(
+                          'Claim Submitted',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'READY_FOR_PICKUP',
+                        child: Text(
+                          'Ready for Pickup',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'RESOLVED',
+                        child: Text(
+                          'Resolved',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ESCALATED',
+                        child: Text(
+                          'Escalated',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ARCHIVED',
+                        child: Text(
+                          'Archived',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                     onChanged: (value) {
-                      setState(() => _status = (value == null || value.isEmpty) ? null : value);
+                      setState(
+                        () => _status = (value == null || value.isEmpty)
+                            ? null
+                            : value,
+                      );
                       _load();
                     },
                   ),
@@ -1084,20 +2592,47 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: _district ?? '',
-                    decoration: InputDecoration(labelText: 'District', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    decoration: InputDecoration(
+                      labelText: 'District',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      isDense: true,
+                    ),
                     items: [
-                      const DropdownMenuItem(value: '', child: Text('All districts', overflow: TextOverflow.ellipsis)),
-                      ...kRwandaDistricts.keys.map((district) => DropdownMenuItem(value: district, child: Text(district, overflow: TextOverflow.ellipsis))),
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text(
+                          'All districts',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ...kRwandaDistricts.keys.map(
+                        (district) => DropdownMenuItem(
+                          value: district,
+                          child: Text(
+                            district,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                     ],
                     onChanged: (value) {
-                      setState(() => _district = (value == null || value.isEmpty) ? null : value);
+                      setState(
+                        () => _district = (value == null || value.isEmpty)
+                            ? null
+                            : value,
+                      );
                       _load();
                     },
                   ),
                 ),
                 ElevatedButton.icon(
                   onPressed: _load,
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
                   icon: const Icon(Icons.search),
                   label: const Text('Apply'),
                 ),
@@ -1107,13 +2642,14 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
             SizedBox(
               height: tableHeight,
               child: PortalDataTable(
-                minWidth: 980,
+                minWidth: 1240,
                 columns: const [
                   PortalTableColumn(label: 'Reference'),
                   PortalTableColumn(label: 'Title'),
                   PortalTableColumn(label: 'Item Type'),
                   PortalTableColumn(label: 'District'),
                   PortalTableColumn(label: 'Sector'),
+                  PortalTableColumn(label: 'People'),
                   PortalTableColumn(label: 'Status'),
                 ],
                 rows: _cases.map((c) {
@@ -1125,6 +2661,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       Text(_adminFormatLabel(c.itemType)),
                       Text(c.district),
                       Text(c.sector),
+                      _peopleSummaryCell(
+                        status: c.status,
+                        finder: c.finderDetails,
+                        claim: c.latestClaimDetails,
+                        notified: c.lastNotifiedDetails,
+                        resolved: c.resolutionDetails,
+                      ),
                       StatusChip(status: c.status),
                     ],
                   );
@@ -1136,7 +2679,10 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         );
         return _adminCard(
           title: 'All Cases (${_cases.length})',
-          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
           child: compact ? SingleChildScrollView(child: content) : content,
         );
       },
@@ -1175,10 +2721,14 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>(
-      '/cases',
-      queryParameters: {'pageSize': 500},
-    );
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/cases',
+          queryParameters: {'pageSize': 500},
+        );
 
     final rows = ((res.data?['data'] as List?) ?? [])
         .map((e) => e as Map<String, dynamic>)
@@ -1187,7 +2737,8 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
     setState(() {
       _archived = rows.where((row) => row['status'] == 'ARCHIVED').toList();
       _candidates = rows.where((row) {
-        return row['status'] != 'ARCHIVED' && _isOlderThanTwoYears(row['created_at']?.toString());
+        return row['status'] != 'ARCHIVED' &&
+            _isOlderThanTwoYears(row['created_at']?.toString());
       }).toList();
       _loading = false;
     });
@@ -1204,7 +2755,11 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
   }
 
   Future<void> _showCaseInfo(Map<String, dynamic> item) async {
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/cases/${item['id']}');
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>('/cases/${item['id']}');
     final data = res.data ?? item;
     if (!mounted) return;
 
@@ -1219,18 +2774,37 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
-                  _adminCasePhotoPreview(context, data['photo_path']?.toString(), height: 170),
+                  _adminCasePhotoPreview(
+                    context,
+                    data['photo_path']?.toString(),
+                    height: 170,
+                  ),
                   const SizedBox(height: 12),
                 ],
                 _statTile('Status', '${data['status'] ?? '-'}'),
-                _statTile('Item Type', _adminFormatLabel('${data['item_type'] ?? '-'}')),
+                _statTile(
+                  'Item Type',
+                  _adminFormatLabel('${data['item_type'] ?? '-'}'),
+                ),
                 _statTile('Title', '${data['title'] ?? '-'}'),
                 _statTile('District', '${data['district'] ?? '-'}'),
                 _statTile('Sector', '${data['sector'] ?? '-'}'),
-                _statTile('Created', _dateLabel(data['created_at']?.toString())),
-                _statTile('Updated', _dateLabel(data['updated_at']?.toString())),
+                _statTile(
+                  'Created',
+                  _dateLabel(data['created_at']?.toString()),
+                ),
+                _statTile(
+                  'Updated',
+                  _dateLabel(data['updated_at']?.toString()),
+                ),
                 const SizedBox(height: 12),
-                Text('Description', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Text('${data['description'] ?? '-'}'),
               ],
@@ -1238,7 +2812,19 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          if ((data['status']?.toString() ?? item['status']?.toString()) ==
+              'ARCHIVED')
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(context);
+                await _revertArchivedCase(item);
+              },
+              child: const Text('Revert Archive'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -1256,6 +2842,20 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
     _load();
   }
 
+  Future<void> _revertArchivedCase(Map<String, dynamic> item) async {
+    await context.read<AuthController>().apiService.client.post(
+      '/cases/${item['id']}/revert',
+      data: {'reason': 'Reverted from archive in admin portal'},
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${item['reference_code']} restored from archive.'),
+      ),
+    );
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -1264,7 +2864,10 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
       children: [
         _adminCard(
           title: 'Archive Candidates (${_candidates.length})',
-          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
           child: SizedBox(
             height: 360,
             child: PortalDataTable(
@@ -1317,6 +2920,7 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
                 PortalTableColumn(label: 'Sector'),
                 PortalTableColumn(label: 'Archived Status'),
                 PortalTableColumn(label: 'Updated'),
+                PortalTableColumn(label: 'Restore'),
               ],
               rows: _archived.map((item) {
                 return PortalTableRow(
@@ -1328,6 +2932,15 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
                     Text('${item['sector'] ?? '-'}'),
                     StatusChip(status: '${item['status'] ?? 'ARCHIVED'}'),
                     Text(_dateLabel(item['updated_at']?.toString())),
+                    ElevatedButton(
+                      onPressed: () => _revertArchivedCase(item),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text('Revert'),
+                    ),
                   ],
                 );
               }).toList(),
@@ -1335,6 +2948,216 @@ class _ArchivedCasesPageState extends State<_ArchivedCasesPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DeletedBackupsPage extends StatefulWidget {
+  const _DeletedBackupsPage();
+
+  @override
+  State<_DeletedBackupsPage> createState() => _DeletedBackupsPageState();
+}
+
+class _DeletedBackupsPageState extends State<_DeletedBackupsPage> {
+  bool _loading = true;
+  List<Map<String, dynamic>> _rows = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/admin/deleted-backups',
+          queryParameters: {'pageSize': 500},
+        );
+
+    setState(() {
+      _rows = ((res.data?['data'] as List?) ?? const [])
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
+      _loading = false;
+    });
+  }
+
+  String _dateTimeLabel(String? rawDate) {
+    if (rawDate == null || rawDate.isEmpty) return '-';
+    final parsed = DateTime.tryParse(rawDate);
+    if (parsed == null) return rawDate;
+    final local = parsed.toLocal();
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
+  }
+
+  Future<void> _restoreDeletedBackup(Map<String, dynamic> row) async {
+    try {
+      final res = await context.read<AuthController>().apiService.client.post(
+        '/admin/deleted-backups/${row['id']}/restore',
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['reference_code'] ?? row['reference_code'] ?? 'Item'} returned to the case list.',
+          ),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Restore failed')
+          : 'Restore failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _showBackupDetails(Map<String, dynamic> row) async {
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>('/admin/deleted-backups/${row['id']}');
+    final data = res.data ?? row;
+    final payload = (data['payload'] as Map<String, dynamic>? ?? const {});
+    final caseData = payload['case'] as Map<String, dynamic>? ?? const {};
+    final claims = (payload['claims'] as List<dynamic>? ?? const []).length;
+    final notifications =
+        (payload['notifications'] as List<dynamic>? ?? const []).length;
+    final inventory =
+        (payload['inventory'] as List<dynamic>? ?? const []).length;
+    final audits = (payload['audits'] as List<dynamic>? ?? const []).length;
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Deleted Backup ${data['reference_code'] ?? '-'}'),
+        content: SizedBox(
+          width: 640,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _statTile('Reference', '${data['reference_code'] ?? '-'}'),
+                _statTile(
+                  'Deleted At',
+                  _dateTimeLabel(data['deleted_at']?.toString()),
+                ),
+                _statTile('Deleted By', '${data['deleted_by_name'] ?? '-'}'),
+                _statTile('Reason', '${data['delete_reason'] ?? '-'}'),
+                const SizedBox(height: 12),
+                Text(
+                  'Backed Up Case',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _statTile('Title', '${caseData['title'] ?? '-'}'),
+                _statTile(
+                  'Item Type',
+                  _adminFormatLabel('${caseData['item_type'] ?? '-'}'),
+                ),
+                _statTile(
+                  'Status Before Delete',
+                  '${caseData['status'] ?? '-'}',
+                ),
+                _statTile(
+                  'Location',
+                  '${caseData['district'] ?? '-'} / ${caseData['sector'] ?? '-'}',
+                ),
+                _statTile('Claims Saved', '$claims'),
+                _statTile('Notifications Saved', '$notifications'),
+                _statTile('Inventory Rows Saved', '$inventory'),
+                _statTile('Audit Rows Saved', '$audits'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _restoreDeletedBackup(row);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.restore, size: 16),
+            label: const Text('Return to Case List'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _adminUseCompactScroll(constraints);
+        final tableHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 100);
+
+        return _adminCard(
+          title: 'Deleted Backups (${_rows.length})',
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
+          child: SizedBox(
+            height: tableHeight,
+            child: PortalDataTable(
+              minWidth: 920,
+              emptyLabel: 'No deleted backups found.',
+              columns: const [
+                PortalTableColumn(label: 'Reference'),
+                PortalTableColumn(label: 'Deleted At'),
+                PortalTableColumn(label: 'Deleted By'),
+                PortalTableColumn(label: 'Reason'),
+              ],
+              rows: _rows.map((row) {
+                return PortalTableRow(
+                  onTap: () => _showBackupDetails(row),
+                  cells: [
+                    Text('${row['reference_code'] ?? '-'}'),
+                    Text(_dateTimeLabel(row['deleted_at']?.toString())),
+                    Text('${row['deleted_by_name'] ?? '-'}'),
+                    Text(
+                      '${row['delete_reason'] ?? '-'}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1352,11 +3175,21 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
   List<FoundCase> _pending = const [];
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/cases', queryParameters: {'pageSize': 300});
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/cases',
+          queryParameters: {'pageSize': 300},
+        );
     setState(() {
       _pending = ((res.data?['data'] as List?) ?? [])
           .map((e) => FoundCase.fromJson(e as Map<String, dynamic>))
@@ -1367,19 +3200,41 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
   }
 
   Future<void> _approve(FoundCase item) async {
-    await context.read<AuthController>().apiService.client.post('/cases/${item.id}/claims/approve');
-    if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Claim approved.'))); _load(); }
+    await context.read<AuthController>().apiService.client.post(
+      '/cases/${item.id}/claims/approve',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Claim approved.')));
+      _load();
+    }
   }
 
   Future<void> _reject(FoundCase item) async {
-    await context.read<AuthController>().apiService.client.post('/cases/${item.id}/claims/reject', data: {'reason': 'Rejected by supervisor'});
-    if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Claim rejected.'))); _load(); }
+    await context.read<AuthController>().apiService.client.post(
+      '/cases/${item.id}/claims/reject',
+      data: {'reason': 'Rejected by supervisor'},
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Claim rejected.')));
+      _load();
+    }
   }
 
   Future<void> _reviewClaim(FoundCase item) async {
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/cases/${item.id}');
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>('/cases/${item.id}');
     final data = res.data ?? {};
-    final claim = ((data['claims'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>()).isNotEmpty
+    final claim =
+        ((data['claims'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+            .isNotEmpty
         ? ((data['claims'] as List<dynamic>).first as Map<String, dynamic>)
         : null;
     Map<String, dynamic> proof = const {};
@@ -1405,25 +3260,47 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _statTile('Item', _adminFormatLabel('${data['item_type'] ?? item.itemType}')),
+                _statTile(
+                  'Item',
+                  _adminFormatLabel('${data['item_type'] ?? item.itemType}'),
+                ),
                 _statTile('Status', '${data['status'] ?? item.status}'),
                 _statTile('Claimant', '${claim?['claimer_name'] ?? '-'}'),
                 _statTile('Phone', '${claim?['claimer_phone'] ?? '-'}'),
-                _statTile('OTP', claim?['otp_verified'] == true ? 'Verified' : 'Pending'),
+                _statTile(
+                  'OTP',
+                  claim?['otp_verified'] == true ? 'Verified' : 'Pending',
+                ),
                 const SizedBox(height: 12),
-                Text('Staff Description', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(
+                  'Staff Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Text('${data['description'] ?? '-'}'),
                 const SizedBox(height: 12),
-                Text('Ownership Proof', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(
+                  'Ownership Proof',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
                 const SizedBox(height: 6),
                 if (proof.isEmpty)
                   const Text('No proof answers provided.')
                 else
-                  ...proof.entries.map((entry) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('${_adminFormatLabel(entry.key)}: ${entry.value}'),
-                      )),
+                  ...proof.entries.map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '${_adminFormatLabel(entry.key)}: ${entry.value}',
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1434,7 +3311,10 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
               Navigator.pop(context);
               await _reject(item);
             },
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red,
+              side: const BorderSide(color: Colors.red),
+            ),
             child: const Text('Reject'),
           ),
           ElevatedButton(
@@ -1442,7 +3322,10 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
               Navigator.pop(context);
               await _approve(item);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Approve'),
           ),
         ],
@@ -1456,16 +3339,26 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
-        final tableHeight = compact ? 320.0 : _adminViewportTableHeight(constraints, reservedHeight: 100);
+        final tableHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 100);
         return _adminCard(
           title: 'Pending Claims (${_pending.length})',
-          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
           child: compact
               ? SingleChildScrollView(
                   child: _pending.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.all(24),
-                          child: Center(child: Text('No pending claims.', style: TextStyle(color: Colors.grey[600]))),
+                          child: Center(
+                            child: Text(
+                              'No pending claims.',
+                              style: TextStyle(color: Colors.grey[600]),
+                            ),
+                          ),
                         )
                       : SizedBox(
                           height: tableHeight,
@@ -1485,19 +3378,31 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
                                 cells: [
                                   Text(c.referenceCode),
                                   Text(_adminFormatLabel(c.itemType)),
-                                  Text(c.title, overflow: TextOverflow.ellipsis),
+                                  Text(
+                                    c.title,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                   TextButton(
                                     onPressed: () => _reviewClaim(c),
                                     child: const Text('Review'),
                                   ),
                                   OutlinedButton(
                                     onPressed: () => _reject(c),
-                                    style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red), visualDensity: VisualDensity.compact),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.red,
+                                      side: const BorderSide(color: Colors.red),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
                                     child: const Text('Reject'),
                                   ),
                                   ElevatedButton(
                                     onPressed: () => _approve(c),
-                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, visualDensity: VisualDensity.compact, elevation: 0),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      visualDensity: VisualDensity.compact,
+                                      elevation: 0,
+                                    ),
                                     child: const Text('Approve'),
                                   ),
                                 ],
@@ -1507,48 +3412,62 @@ class _ClaimsReviewPageState extends State<_ClaimsReviewPage> {
                         ),
                 )
               : (_pending.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Center(child: Text('No pending claims.', style: TextStyle(color: Colors.grey[600]))),
-                    )
-                  : SizedBox(
-                      height: tableHeight,
-                      child: PortalDataTable(
-                        minWidth: 1020,
-                        columns: const [
-                          PortalTableColumn(label: 'Reference'),
-                          PortalTableColumn(label: 'Item Type'),
-                          PortalTableColumn(label: 'Title'),
-                          PortalTableColumn(label: 'Review'),
-                          PortalTableColumn(label: 'Reject'),
-                          PortalTableColumn(label: 'Approve'),
-                        ],
-                        rows: _pending.map((c) {
-                          return PortalTableRow(
-                            onTap: () => _reviewClaim(c),
-                            cells: [
-                              Text(c.referenceCode),
-                              Text(_adminFormatLabel(c.itemType)),
-                              Text(c.title, overflow: TextOverflow.ellipsis),
-                              TextButton(
-                                onPressed: () => _reviewClaim(c),
-                                child: const Text('Review'),
-                              ),
-                              OutlinedButton(
-                                onPressed: () => _reject(c),
-                                style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red), visualDensity: VisualDensity.compact),
-                                child: const Text('Reject'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => _approve(c),
-                                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, visualDensity: VisualDensity.compact, elevation: 0),
-                                child: const Text('Approve'),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-                    )),
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: Text(
+                            'No pending claims.',
+                            style: TextStyle(color: Colors.grey[600]),
+                          ),
+                        ),
+                      )
+                    : SizedBox(
+                        height: tableHeight,
+                        child: PortalDataTable(
+                          minWidth: 1020,
+                          columns: const [
+                            PortalTableColumn(label: 'Reference'),
+                            PortalTableColumn(label: 'Item Type'),
+                            PortalTableColumn(label: 'Title'),
+                            PortalTableColumn(label: 'Review'),
+                            PortalTableColumn(label: 'Reject'),
+                            PortalTableColumn(label: 'Approve'),
+                          ],
+                          rows: _pending.map((c) {
+                            return PortalTableRow(
+                              onTap: () => _reviewClaim(c),
+                              cells: [
+                                Text(c.referenceCode),
+                                Text(_adminFormatLabel(c.itemType)),
+                                Text(c.title, overflow: TextOverflow.ellipsis),
+                                TextButton(
+                                  onPressed: () => _reviewClaim(c),
+                                  child: const Text('Review'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _reject(c),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                    side: const BorderSide(color: Colors.red),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  child: const Text('Reject'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => _approve(c),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    visualDensity: VisualDensity.compact,
+                                    elevation: 0,
+                                  ),
+                                  child: const Text('Approve'),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      )),
         );
       },
     );
@@ -1569,17 +3488,25 @@ class _ReportsPageState extends State<_ReportsPage> {
   Map<String, dynamic>? _resolution;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     final api = context.read<AuthController>().apiService.client;
     final results = await Future.wait([
-      api.get<Map<String, dynamic>>('/reports/cases', queryParameters: {'groupBy': 'status'}),
+      api.get<Map<String, dynamic>>(
+        '/reports/cases',
+        queryParameters: {'groupBy': 'status'},
+      ),
       api.get<Map<String, dynamic>>('/reports/resolution-time'),
     ]);
     setState(() {
-      _statusReport = ((results[0].data?['results'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+      _statusReport = ((results[0].data?['results'] ?? []) as List)
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
       _resolution = results[1].data;
       _loading = false;
     });
@@ -1588,70 +3515,79 @@ class _ReportsPageState extends State<_ReportsPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    return ListView(children: [
-      _adminCard(
-        title: 'Cases by Status',
-        action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
-        child: PortalDataTable(
-          minWidth: 420,
-          columns: const [
-            PortalTableColumn(label: 'Status'),
-            PortalTableColumn(label: 'Count', numeric: true),
-          ],
-          rows: _statusReport.map((r) {
-            return PortalTableRow(
-              cells: [
-                StatusChip(status: r['label']?.toString() ?? '–'),
-                Text(r['count'].toString()),
-              ],
-            );
-          }).toList(),
+    return ListView(
+      children: [
+        _adminCard(
+          title: 'Cases by Status',
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
+          child: PortalDataTable(
+            minWidth: 420,
+            columns: const [
+              PortalTableColumn(label: 'Status'),
+              PortalTableColumn(label: 'Count', numeric: true),
+            ],
+            rows: _statusReport.map((r) {
+              return PortalTableRow(
+                cells: [
+                  StatusChip(status: r['label']?.toString() ?? '–'),
+                  Text(r['count'].toString()),
+                ],
+              );
+            }).toList(),
+          ),
         ),
-      ),
-      const SizedBox(height: 16),
-      _adminCard(
-        title: 'Average Resolution Time',
-        child: Column(
-          children: [
-            PortalDataTable(
-              minWidth: 420,
-              columns: const [
-                PortalTableColumn(label: 'Metric'),
-                PortalTableColumn(label: 'Value'),
-              ],
-              rows: [
-                PortalTableRow(
-                  cells: [
-                    const Text('Overall average days to resolution'),
-                    Text('${_resolution?['overall_avg_days'] ?? 0} days'),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            PortalDataTable(
-              minWidth: 720,
-              columns: const [
-                PortalTableColumn(label: 'District'),
-                PortalTableColumn(label: 'Average Days'),
-                PortalTableColumn(label: 'Resolved Cases'),
-              ],
-              rows: (( _resolution?['by_district'] as List<dynamic>? ) ?? const [])
-                  .map((row) => row as Map<String, dynamic>)
-                  .map((row) => PortalTableRow(
-                        cells: [
-                          Text('${row['district'] ?? '-'}'),
-                          Text('${row['avg_days'] ?? 0}'),
-                          Text('${row['count'] ?? 0}'),
-                        ],
-                      ))
-                  .toList(),
-              emptyLabel: 'No resolution analytics yet.',
-            ),
-          ],
+        const SizedBox(height: 16),
+        _adminCard(
+          title: 'Average Resolution Time',
+          child: Column(
+            children: [
+              PortalDataTable(
+                minWidth: 420,
+                columns: const [
+                  PortalTableColumn(label: 'Metric'),
+                  PortalTableColumn(label: 'Value'),
+                ],
+                rows: [
+                  PortalTableRow(
+                    cells: [
+                      const Text('Overall average days to resolution'),
+                      Text('${_resolution?['overall_avg_days'] ?? 0} days'),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              PortalDataTable(
+                minWidth: 720,
+                columns: const [
+                  PortalTableColumn(label: 'District'),
+                  PortalTableColumn(label: 'Average Days'),
+                  PortalTableColumn(label: 'Resolved Cases'),
+                ],
+                rows:
+                    ((_resolution?['by_district'] as List<dynamic>?) ??
+                            const [])
+                        .map((row) => row as Map<String, dynamic>)
+                        .map(
+                          (row) => PortalTableRow(
+                            cells: [
+                              Text('${row['district'] ?? '-'}'),
+                              Text('${row['avg_days'] ?? 0}'),
+                              Text('${row['count'] ?? 0}'),
+                            ],
+                          ),
+                        )
+                        .toList(),
+                emptyLabel: 'No resolution analytics yet.',
+              ),
+            ],
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -1668,11 +3604,23 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
   List<Map<String, dynamic>> _rows = const [];
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
-    final res = await context.read<AuthController>().apiService.client.get<List<dynamic>>('/reports/inventory');
-    setState(() { _rows = ((res.data ?? []) as List).map((e) => e as Map<String, dynamic>).toList(); _loading = false; });
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<List<dynamic>>('/reports/inventory');
+    setState(() {
+      _rows = ((res.data ?? []) as List)
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
+      _loading = false;
+    });
   }
 
   String _dateLabel(String? rawDate) {
@@ -1683,31 +3631,81 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
   }
 
   Future<void> _showInventoryCaseDetails(Map<String, dynamic> item) async {
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/cases/${item['id']}');
-    final data = res.data ?? item;
+    final isDeletedRow = _isDeletedInventoryRow(item);
+    final data = isDeletedRow && item['backup_id'] != null
+        ? ((await context
+                          .read<AuthController>()
+                          .apiService
+                          .client
+                          .get<Map<String, dynamic>>(
+                            '/admin/deleted-backups/${item['backup_id']}',
+                          ))
+                      .data?['payload']?['case']
+                  as Map<String, dynamic>? ??
+              item)
+        : ((await context
+                      .read<AuthController>()
+                      .apiService
+                      .client
+                      .get<Map<String, dynamic>>('/cases/${item['case_id']}'))
+                  .data ??
+              item);
     if (!mounted) return;
 
     await showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('Case ${data['reference_code'] ?? item['reference_code'] ?? '-'}'),
+        title: Text(
+          'Case ${data['reference_code'] ?? item['reference_code'] ?? '-'}',
+        ),
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _statTile('Status', '${data['status'] ?? '-'}'),
-                _statTile('Item Type', _adminFormatLabel('${data['item_type'] ?? '-'}')),
+                _statTile(
+                  'Status',
+                  isDeletedRow
+                      ? 'Deleted'
+                      : _adminStatusLabel('${data['status'] ?? '-'}'),
+                ),
+                if (isDeletedRow)
+                  _statTile(
+                    'Status Before Delete',
+                    _adminStatusLabel('${data['status'] ?? '-'}'),
+                  ),
+                _statTile(
+                  'Item Type',
+                  _adminFormatLabel('${data['item_type'] ?? '-'}'),
+                ),
                 _statTile('Title', '${data['title'] ?? '-'}'),
                 _statTile('District', '${data['district'] ?? '-'}'),
                 _statTile('Sector', '${data['sector'] ?? '-'}'),
-                _statTile('Found Date', _dateLabel(data['found_date']?.toString())),
-                _statTile('Created', _dateLabel(data['created_at']?.toString())),
-                _statTile('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
-                _statTile('Matched Person', '${data['matched_full_name'] ?? '-'}'),
+                _statTile(
+                  'Found Date',
+                  _dateLabel(data['found_date']?.toString()),
+                ),
+                _statTile(
+                  'Created',
+                  _dateLabel(data['created_at']?.toString()),
+                ),
+                _statTile(
+                  'Pickup Point',
+                  '${data['pickup_point_name'] ?? '-'}',
+                ),
+                _statTile(
+                  'Matched Person',
+                  '${data['matched_full_name'] ?? '-'}',
+                ),
                 const SizedBox(height: 12),
-                Text('Description', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey[800])),
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Text('${data['description'] ?? '-'}'),
               ],
@@ -1715,7 +3713,10 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -1723,18 +3724,17 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
 
   Future<void> _showInventoryItems(Map<String, dynamic> summaryRow) async {
     final itemType = '${summaryRow['item_type'] ?? ''}';
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>(
-      '/cases',
-      queryParameters: {
-        'item_type': itemType,
-        'pageSize': 500,
-      },
-    );
-    final allRows = ((res.data?['data'] as List?) ?? const []).map((e) => e as Map<String, dynamic>).toList();
-    final inStorageRows = allRows.where((row) {
-      final status = '${row['status'] ?? ''}';
-      return status != 'RESOLVED' && status != 'ARCHIVED';
-    }).toList();
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<List<dynamic>>(
+          '/reports/inventory/items',
+          queryParameters: {'item_type': itemType},
+        );
+    final allRows = ((res.data ?? []) as List)
+        .map((e) => e as Map<String, dynamic>)
+        .toList();
 
     if (!mounted) return;
 
@@ -1745,35 +3745,48 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
         content: SizedBox(
           width: 900,
           height: 520,
-          child: inStorageRows.isEmpty
-              ? Center(child: Text('No active stored items for this type.', style: TextStyle(color: Colors.grey[600])))
+          child: allRows.isEmpty
+              ? Center(
+                  child: Text(
+                    'No inventory movements found for this type.',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                )
               : PortalDataTable(
-                  minWidth: 860,
+                  minWidth: 1040,
                   columns: const [
                     PortalTableColumn(label: 'Reference'),
                     PortalTableColumn(label: 'Title'),
+                    PortalTableColumn(label: 'Movement'),
                     PortalTableColumn(label: 'Status'),
                     PortalTableColumn(label: 'District'),
                     PortalTableColumn(label: 'Sector'),
-                    PortalTableColumn(label: 'Found Date'),
+                    PortalTableColumn(label: 'Moved At'),
                   ],
-                  rows: inStorageRows.map((row) {
+                  rows: allRows.map((row) {
                     return PortalTableRow(
                       onTap: () => _showInventoryCaseDetails(row),
                       cells: [
                         Text('${row['reference_code'] ?? '-'}'),
-                        Text('${row['title'] ?? '-'}', overflow: TextOverflow.ellipsis),
-                        StatusChip(status: '${row['status'] ?? '-'}'),
+                        Text(
+                          '${row['title'] ?? '-'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text('${row['movement_type'] ?? '-'}'),
+                        StatusChip(status: _inventoryStatusLabel(row)),
                         Text('${row['district'] ?? '-'}'),
                         Text('${row['sector'] ?? '-'}'),
-                        Text(_dateLabel(row['found_date']?.toString())),
+                        Text(_dateLabel(row['timestamp']?.toString())),
                       ],
                     );
                   }).toList(),
                 ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -1785,10 +3798,15 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
-        final tableHeight = compact ? 300.0 : _adminViewportTableHeight(constraints, reservedHeight: 100);
+        final tableHeight = compact
+            ? 300.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 100);
         return _adminCard(
           title: 'Storage Inventory',
-          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
           child: compact
               ? SingleChildScrollView(
                   child: SizedBox(
@@ -1800,6 +3818,8 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
                         PortalTableColumn(label: 'IN'),
                         PortalTableColumn(label: 'OUT'),
                         PortalTableColumn(label: 'In Storage'),
+                        PortalTableColumn(label: 'Movements'),
+                        PortalTableColumn(label: 'Last Activity'),
                       ],
                       rows: _rows.map((r) {
                         return PortalTableRow(
@@ -1809,6 +3829,8 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
                             Text('${r['in_count'] ?? 0}'),
                             Text('${r['out_count'] ?? 0}'),
                             Text('${r['currently_in_storage'] ?? 0}'),
+                            Text('${r['total_movements'] ?? 0}'),
+                            Text(_dateLabel(r['last_movement_at']?.toString())),
                           ],
                         );
                       }).toList(),
@@ -1824,6 +3846,8 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
                       PortalTableColumn(label: 'IN'),
                       PortalTableColumn(label: 'OUT'),
                       PortalTableColumn(label: 'In Storage'),
+                      PortalTableColumn(label: 'Movements'),
+                      PortalTableColumn(label: 'Last Activity'),
                     ],
                     rows: _rows.map((r) {
                       return PortalTableRow(
@@ -1833,6 +3857,8 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
                           Text('${r['in_count'] ?? 0}'),
                           Text('${r['out_count'] ?? 0}'),
                           Text('${r['currently_in_storage'] ?? 0}'),
+                          Text('${r['total_movements'] ?? 0}'),
+                          Text(_dateLabel(r['last_movement_at']?.toString())),
                         ],
                       );
                     }).toList(),
@@ -1861,96 +3887,215 @@ class _UserManagementPageState extends State<_UserManagementPage> {
   String _role = 'STAFF';
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/admin/users');
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>('/admin/users');
     setState(() {
-      _users = ((res.data?['data'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+      _users = ((res.data?['data'] ?? []) as List)
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
       _loading = false;
     });
   }
 
   Future<void> _create() async {
-    await context.read<AuthController>().apiService.client.post('/admin/users', data: {
-      'full_name': _fullName.text.trim(), 'email': _email.text.trim(), 'password': _password.text, 'role': _role,
-    });
-    _email.clear(); _fullName.clear(); _load();
+    await context.read<AuthController>().apiService.client.post(
+      '/admin/users',
+      data: {
+        'full_name': _fullName.text.trim(),
+        'email': _email.text.trim(),
+        'password': _password.text,
+        'role': _role,
+      },
+    );
+    _email.clear();
+    _fullName.clear();
+    _load();
   }
 
   Future<void> _deactivate(int id) async {
-    await context.read<AuthController>().apiService.client.delete('/admin/users/$id');
+    await context.read<AuthController>().apiService.client.delete(
+      '/admin/users/$id',
+    );
     _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (ctx, constraints) {
-      final isWide = constraints.maxWidth > 600;
-      final form = _adminCard(
-        title: 'Create User',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: _fullName, decoration: InputDecoration(labelText: 'Full Name', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true)),
-          const SizedBox(height: 10),
-          TextField(controller: _email, decoration: InputDecoration(labelText: 'Email', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true)),
-          const SizedBox(height: 10),
-          TextField(controller: _password, decoration: InputDecoration(labelText: 'Password', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true)),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: _role,
-            decoration: InputDecoration(labelText: 'Role', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
-            items: const [
-              DropdownMenuItem(value: 'STAFF', child: Text('STAFF', overflow: TextOverflow.ellipsis)),
-              DropdownMenuItem(value: 'SUPERVISOR', child: Text('SUPERVISOR', overflow: TextOverflow.ellipsis)),
-              DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN', overflow: TextOverflow.ellipsis)),
-            ],
-            onChanged: (v) { if (v != null) setState(() => _role = v); },
-          ),
-          const SizedBox(height: 14),
-          ElevatedButton(
-            onPressed: _create,
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-            child: const Text('Create User'),
-          ),
-        ]),
-      );
-      final userList = _adminCard(
-        title: 'All Users (${_users.length})',
-        action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : SizedBox(
-                height: 400,
-                child: ListView.separated(
-                  itemCount: _users.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final u = _users[i];
-                    return HoverListTile(
-                      dense: true,
-                      leading: CircleAvatar(radius: 16, backgroundColor: AppColors.lightBlueFill, child: Text(u['full_name']?.toString().substring(0, 1).toUpperCase() ?? '?', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 13))),
-                      title: Text('${u['full_name']} • ${u['role']}', style: const TextStyle(fontSize: 13)),
-                      subtitle: Text(u['email']?.toString() ?? '–', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                      trailing: (u['is_active'] == true)
-                          ? TextButton(onPressed: () => _deactivate(u['id'] as int), style: TextButton.styleFrom(foregroundColor: Colors.red), child: const Text('Deactivate', style: TextStyle(fontSize: 12)))
-                          : const Text('Inactive', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                    );
-                  },
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final isWide = constraints.maxWidth > 600;
+        final form = _adminCard(
+          title: 'Create User',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _fullName,
+                decoration: InputDecoration(
+                  labelText: 'Full Name',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  isDense: true,
                 ),
               ),
-      );
+              const SizedBox(height: 10),
+              TextField(
+                controller: _email,
+                decoration: InputDecoration(
+                  labelText: 'Email',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _password,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _role,
+                decoration: InputDecoration(
+                  labelText: 'Role',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'STAFF',
+                    child: Text('STAFF', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'SUPERVISOR',
+                    child: Text('SUPERVISOR', overflow: TextOverflow.ellipsis),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ADMIN',
+                    child: Text('ADMIN', overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _role = v);
+                },
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: _create,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text('Create User'),
+              ),
+            ],
+          ),
+        );
+        final userList = _adminCard(
+          title: 'All Users (${_users.length})',
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : SizedBox(
+                  height: 400,
+                  child: ListView.separated(
+                    itemCount: _users.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final u = _users[i];
+                      return HoverListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: AppColors.lightBlueFill,
+                          child: Text(
+                            u['full_name']
+                                    ?.toString()
+                                    .substring(0, 1)
+                                    .toUpperCase() ??
+                                '?',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          '${u['full_name']} • ${u['role']}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        subtitle: Text(
+                          u['email']?.toString() ?? '–',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                        trailing: (u['is_active'] == true)
+                            ? TextButton(
+                                onPressed: () => _deactivate(u['id'] as int),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.red,
+                                ),
+                                child: const Text(
+                                  'Deactivate',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              )
+                            : const Text(
+                                'Inactive',
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
+                              ),
+                      );
+                    },
+                  ),
+                ),
+        );
 
-      if (isWide) {
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 280, child: form),
-          const SizedBox(width: 16),
-          Expanded(child: userList),
-        ]);
-      }
-      return Column(children: [form, const SizedBox(height: 16), userList]);
-    });
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 280, child: form),
+              const SizedBox(width: 16),
+              Expanded(child: userList),
+            ],
+          );
+        }
+        return Column(children: [form, const SizedBox(height: 16), userList]);
+      },
+    );
   }
 }
 
@@ -1959,7 +4104,8 @@ class _UserManagementPageState extends State<_UserManagementPage> {
 class _RegistryManagementPage extends StatefulWidget {
   const _RegistryManagementPage();
   @override
-  State<_RegistryManagementPage> createState() => _RegistryManagementPageState();
+  State<_RegistryManagementPage> createState() =>
+      _RegistryManagementPageState();
 }
 
 class _RegistryManagementPageState extends State<_RegistryManagementPage> {
@@ -1967,12 +4113,24 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
   List<Map<String, dynamic>> _rows = const [];
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
-    final res = await context.read<AuthController>().apiService.client.get<Map<String, dynamic>>('/admin/registry', queryParameters: {'pageSize': 200});
+    final res = await context
+        .read<AuthController>()
+        .apiService
+        .client
+        .get<Map<String, dynamic>>(
+          '/admin/registry',
+          queryParameters: {'pageSize': 200},
+        );
     setState(() {
-      _rows = ((res.data?['data'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+      _rows = ((res.data?['data'] ?? []) as List)
+          .map((e) => e as Map<String, dynamic>)
+          .toList();
       _loading = false;
     });
   }
@@ -1998,7 +4156,10 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -2010,10 +4171,15 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
-        final tableHeight = compact ? 320.0 : _adminViewportTableHeight(constraints, reservedHeight: 100);
+        final tableHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 100);
         return _adminCard(
           title: 'Registry (${_rows.length})',
-          action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+          action: IconButton(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh, size: 18),
+          ),
           child: compact
               ? SingleChildScrollView(
                   child: SizedBox(
@@ -2094,10 +4260,21 @@ class _AuditLogPageState extends State<_AuditLogPage> {
     if (_caseIdCtrl.text.trim().isEmpty) return;
     setState(() => _loading = true);
     try {
-      final res = await context.read<AuthController>().apiService.client.get<List<dynamic>>('/cases/${_caseIdCtrl.text.trim()}/audit');
-      setState(() { _logs = ((res.data ?? []) as List).map((e) => e as Map<String, dynamic>).toList(); });
-    } on DioException { setState(() => _logs = const []); }
-    finally { if (mounted) setState(() => _loading = false); }
+      final res = await context
+          .read<AuthController>()
+          .apiService
+          .client
+          .get<List<dynamic>>('/cases/${_caseIdCtrl.text.trim()}/audit');
+      setState(() {
+        _logs = ((res.data ?? []) as List)
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+      });
+    } on DioException {
+      setState(() => _logs = const []);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -2105,45 +4282,82 @@ class _AuditLogPageState extends State<_AuditLogPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
-        final listHeight = compact ? 300.0 : _adminViewportTableHeight(constraints, reservedHeight: 130);
-        final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _caseIdCtrl,
-                decoration: InputDecoration(labelText: 'Case ID', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
-                onSubmitted: (_) => _search(),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ElevatedButton(
-              onPressed: _search,
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              child: const Text('Load'),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: listHeight,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _logs.isEmpty
-                    ? Center(child: Text('No logs found.', style: TextStyle(color: Colors.grey[600])))
-                    : ListView.separated(
-                        itemCount: _logs.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (_, i) {
-                          final l = _logs[i];
-                          return HoverListTile(
-                            dense: true,
-                            leading: const Icon(Icons.history, size: 18, color: AppColors.primary),
-                            title: Text(l['action']?.toString() ?? '–', style: const TextStyle(fontSize: 13)),
-                            subtitle: Text(l['timestamp']?.toString() ?? '–', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                          );
-                        },
+        final listHeight = compact
+            ? 300.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 130);
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _caseIdCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Case ID',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
-          ),
-        ]);
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _search(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _search,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text('Load'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: listHeight,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _logs.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No logs found.',
+                        style: TextStyle(color: Colors.grey[600]),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _logs.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final l = _logs[i];
+                        return HoverListTile(
+                          dense: true,
+                          leading: const Icon(
+                            Icons.history,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                          title: Text(
+                            l['action']?.toString() ?? '–',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            l['timestamp']?.toString() ?? '–',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
         return _adminCard(
           title: 'Audit Logs',
           child: compact ? SingleChildScrollView(child: content) : content,

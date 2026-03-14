@@ -172,6 +172,7 @@ async function findBestFoundMatchForLostCase(lostCase) {
 
   const baseQuery = db('found_cases')
     .whereNull('matched_person_id')
+    .whereNull('deleted_at')
     .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
     .andWhere({ category: lostCase.category, item_type: lostCase.item_type });
 
@@ -279,6 +280,9 @@ async function maybeNotifyLostMatch(foundCase, lostCase) {
 
 async function processFoundCase(foundCaseId) {
   let foundCase = await db('found_cases').where({ id: foundCaseId }).first();
+  if (foundCase && foundCase.deleted_at) {
+    return;
+  }
   if (!foundCase || foundCaseIsTerminal(foundCase.status)) {
     return;
   }
@@ -332,7 +336,7 @@ async function processLostCase(lostCaseId) {
     const foundMatch = await findBestFoundMatchForLostCase(lostCase);
     if (foundMatch) {
       await linkFoundAndLostCases(foundMatch, lostCase, 'lost_case_processing');
-      const refreshedFound = await db('found_cases').where({ id: foundMatch.id }).first();
+     const refreshedFound = await db('found_cases').where({ id: foundMatch.id }).first();
       const refreshedLost = await getLostCaseWithRelation(lostCase.id);
       await maybeNotifyLostMatch(refreshedFound, refreshedLost);
     }
@@ -348,6 +352,7 @@ async function enqueueSweepCandidates() {
   const [foundRows, lostRows] = await Promise.all([
     db('found_cases')
       .select('id')
+      .whereNull('deleted_at')
       .whereNotIn('status', ['RESOLVED', 'ARCHIVED']),
     db('lost_cases')
       .select('id')

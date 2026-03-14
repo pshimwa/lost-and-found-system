@@ -1,0 +1,218 @@
+function cleanString(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const normalized = String(value).trim();
+  return normalized ? normalized : null;
+}
+
+function normalizeDocumentNumber(value) {
+  return String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '');
+}
+
+function normalizeDateOnly(value) {
+  const raw = cleanString(value);
+  if (!raw) {
+    return null;
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  const month = `${parsed.getUTCMonth() + 1}`.padStart(2, '0');
+  const day = `${parsed.getUTCDate()}`.padStart(2, '0');
+  return `${parsed.getUTCFullYear()}-${month}-${day}`;
+}
+
+function normalizeDrivingCategories(value) {
+  const items = Array.isArray(value)
+    ? value
+    : String(value || '')
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+
+  const normalized = items
+    .map((entry) => String(entry).trim().toUpperCase())
+    .filter((entry) => ['A', 'B', 'C', 'D', 'E', 'F'].includes(entry));
+
+  return Array.from(new Set(normalized)).sort();
+}
+
+function parseDocumentDetails(value) {
+  if (!value) {
+    return {};
+  }
+
+  if (typeof value === 'object') {
+    return value;
+  }
+
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  return {};
+}
+
+function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
+  const normalizedType = String(itemType || '').toUpperCase();
+  const rawDetails = parseDocumentDetails(payload.document_details);
+  const merged = {
+    ...rawDetails,
+    ...payload
+  };
+
+  const fallbackDocumentNumber = normalizeDocumentNumber(payload.document_number);
+
+  switch (normalizedType) {
+    case 'NATIONAL_ID':
+      return {
+        document_number: fallbackDocumentNumber,
+        details: {}
+      };
+    case 'PASSPORT': {
+      const documentNumber = normalizeDocumentNumber(
+        merged.passport_number || fallbackDocumentNumber
+      );
+      return {
+        document_number: documentNumber,
+        details: {
+          expiry_date: normalizeDateOnly(merged.expiry_date)
+        }
+      };
+    }
+    case 'DRIVING_LICENCE': {
+      const documentNumber = normalizeDocumentNumber(
+        merged.licence_number || merged.license_number || fallbackDocumentNumber
+      );
+      return {
+        document_number: documentNumber,
+        details: {
+          categories: normalizeDrivingCategories(merged.categories)
+        }
+      };
+    }
+    case 'BANK_CARD': {
+      const documentNumber = normalizeDocumentNumber(
+        merged.card_number || fallbackDocumentNumber
+      );
+      return {
+        document_number: documentNumber,
+        details: {
+          bank_account_number: cleanString(merged.bank_account_number)
+        }
+      };
+    }
+    case 'STUDENT_CARD': {
+      const documentNumber = normalizeDocumentNumber(
+        merged.student_card_number || fallbackDocumentNumber
+      );
+      return {
+        document_number: documentNumber,
+        details: {
+          institution_name: cleanString(merged.institution_name)
+        }
+      };
+    }
+    default:
+      return {
+        document_number: fallbackDocumentNumber,
+        details: {}
+      };
+  }
+}
+
+function serializeDocumentDetails(value) {
+  return JSON.stringify(value || {});
+}
+
+function compareSensitiveClaim(caseRow, proofAnswers) {
+  const itemType = String(caseRow.item_type || '').toUpperCase();
+  const caseDocumentNumber = normalizeDocumentNumber(caseRow.document_number);
+  const caseDetails = parseDocumentDetails(caseRow.document_details);
+  const claimDocumentNumber = normalizeDocumentNumber(proofAnswers.document_number);
+
+  if (!claimDocumentNumber || claimDocumentNumber !== caseDocumentNumber) {
+    return false;
+  }
+
+  switch (itemType) {
+    case 'PASSPORT':
+      return (
+        normalizeDateOnly(proofAnswers.expiry_date) ===
+        normalizeDateOnly(caseDetails.expiry_date)
+      );
+    case 'DRIVING_LICENCE': {
+      const caseCategories = normalizeDrivingCategories(caseDetails.categories);
+      const claimCategories = normalizeDrivingCategories(proofAnswers.categories);
+      return (
+        caseCategories.length > 0 &&
+        caseCategories.length === claimCategories.length &&
+        caseCategories.every((entry, index) => entry === claimCategories[index])
+      );
+    }
+    case 'BANK_CARD':
+      return (
+        cleanString(proofAnswers.bank_account_number) ===
+        cleanString(caseDetails.bank_account_number)
+      );
+    case 'STUDENT_CARD':
+    case 'NATIONAL_ID':
+      return true;
+    default:
+      return true;
+  }
+}
+
+function validateRequiredSensitiveClaimFields(itemType, proofAnswers = {}) {
+  const normalizedType = String(itemType || '').toUpperCase();
+  const missing = [];
+
+  if (!cleanString(proofAnswers.document_number)) {
+    missing.push('document_number');
+  }
+
+  if (normalizedType === 'PASSPORT' && !cleanString(proofAnswers.expiry_date)) {
+    missing.push('expiry_date');
+  }
+
+  if (
+    normalizedType === 'DRIVING_LICENCE' &&
+    normalizeDrivingCategories(proofAnswers.categories).length === 0
+  ) {
+    missing.push('categories');
+  }
+
+  if (
+    normalizedType === 'BANK_CARD' &&
+    !cleanString(proofAnswers.bank_account_number)
+  ) {
+    missing.push('bank_account_number');
+  }
+
+  return missing;
+}
+
+module.exports = {
+  cleanString,
+  normalizeDocumentNumber,
+  normalizeDateOnly,
+  normalizeDrivingCategories,
+  parseDocumentDetails,
+  normalizeSensitiveDocumentDetails,
+  serializeDocumentDetails,
+  compareSensitiveClaim,
+  validateRequiredSensitiveClaimFields
+};

@@ -1,6 +1,80 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/database');
-const { requireFields, sanitizePagination } = require('../utils/validators');
+const { extractInsertId } = require('../utils/insertId');
+const { requireFields, sanitizePagination, isSensitiveItemType } = require('../utils/validators');
+const { decryptPayload } = require('../services/deletedCaseBackupService');
+
+const FOUND_CASE_FIELDS = [
+  'reference_code',
+  'category',
+  'item_type',
+  'document_number',
+  'title',
+  'description',
+  'district',
+  'sector',
+  'pickup_point_name',
+  'found_date',
+  'status',
+  'matched_person_id',
+  'photo_path',
+  'created_by',
+  'resolved_by',
+  'resolved_at',
+  'created_at',
+  'updated_at',
+  'matched_lost_case_id',
+  'finder_details',
+  'last_notified_details',
+  'resolution_details',
+  'document_details'
+];
+
+const CLAIM_FIELDS = [
+  'claimer_name',
+  'claimer_phone',
+  'proof_answers',
+  'otp_verified',
+  'status',
+  'supervisor_approved_by',
+  'created_at',
+  'updated_at'
+];
+
+const NOTIFICATION_FIELDS = [
+  'channel',
+  'recipient',
+  'message',
+  'twilio_sid',
+  'status',
+  'sent_at',
+  'created_at',
+  'updated_at',
+  'recipient_details'
+];
+
+const INVENTORY_FIELDS = [
+  'movement_type',
+  'handled_by',
+  'notes',
+  'timestamp'
+];
+
+function pickFields(source, allowedFields) {
+  return allowedFields.reduce((acc, field) => {
+    if (source[field] !== undefined) {
+      acc[field] = source[field];
+    }
+    return acc;
+  }, {});
+}
+
+function stringifyAuditDetails(details) {
+  if (details === undefined || details === null) {
+    return null;
+  }
+  return typeof details === 'string' ? details : JSON.stringify(details);
+}
 
 async function listUsers(req, res) {
   try {
@@ -150,9 +224,219 @@ async function deactivateUser(req, res) {
   }
 }
 
+async function listDeletedBackups(req, res) {
+  try {
+    const pagination = sanitizePagination(req.query);
+    const query = db('deleted_case_backups as b')
+      .leftJoin('users as u', 'u.id', 'b.deleted_by')
+      .select(
+        'b.id',
+        'b.case_id',
+        'b.reference_code',
+        'b.delete_reason',
+        'b.deleted_at',
+        'u.full_name as deleted_by_name'
+      );
+
+    const countQuery = query.clone().clearSelect().count({ count: 'b.id' }).first();
+    const rowsQuery = query
+      .clone()
+      .orderBy('b.deleted_at', 'desc')
+      .limit(pagination.pageSize)
+      .offset(pagination.offset);
+
+    const [countRow, rows] = await Promise.all([countQuery, rowsQuery]);
+    return res.json({
+      data: rows,
+      meta: {
+        page: pagination.page,
+        pageSize: pagination.pageSize,
+        total: Number(countRow.count || 0)
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to list deleted backups', error: error.message });
+  }
+}
+
+async function getDeletedBackup(req, res) {
+  try {
+    const backupId = Number(req.params.id);
+    const row = await db('deleted_case_backups as b')
+      .leftJoin('users as u', 'u.id', 'b.deleted_by')
+      .select(
+        'b.*',
+        'u.full_name as deleted_by_name'
+      )
+      .where('b.id', backupId)
+      .first();
+
+    if (!row) {
+      return res.status(404).json({ message: 'Deleted backup not found' });
+    }
+
+    const payload = decryptPayload(row);
+    return res.json({
+      id: row.id,
+      case_id: row.case_id,
+      reference_code: row.reference_code,
+      delete_reason: row.delete_reason,
+      deleted_at: row.deleted_at,
+      deleted_by_name: row.deleted_by_name,
+      payload
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to fetch deleted backup', error: error.message });
+  }
+}
+
+async function restoreDeletedBackup(req, res) {
+  try {
+    const backupId = Number(req.params.id);
+    const row = await db('deleted_case_backups').where({ id: backupId }).first();
+    if (!row) {
+      return res.status(404).json({ message: 'Deleted backup not found' });
+    }
+
+    const payload = decryptPayload(row);
+    const caseData = payload.case || {};
+    if (!caseData.reference_code) {
+      return res.status(400).json({ message: 'Backup payload is missing case details' });
+    }
+
+    const now = new Date().toISOString();
+    let restoredCaseId = null;
+
+    await db.transaction(async (trx) => {
+      const preferredCaseId = Number(row.case_id || caseData.id || 0) || null;
+      let existingCase = preferredCaseId
+        ? await trx('found_cases').where({ id: preferredCaseId }).first()
+        : null;
+
+      if (!existingCase) {
+        existingCase = await trx('found_cases')
+          .where({ reference_code: caseData.reference_code })
+          .first();
+      }
+
+      if (existingCase) {
+        restoredCaseId = existingCase.id;
+        const updatePayload = pickFields(caseData, FOUND_CASE_FIELDS);
+        updatePayload.deleted_at = null;
+        updatePayload.deleted_by = null;
+        updatePayload.delete_reason = null;
+        updatePayload.updated_at = now;
+        await trx('found_cases').where({ id: restoredCaseId }).update(updatePayload);
+      } else {
+        const insertPayload = pickFields(caseData, FOUND_CASE_FIELDS);
+        insertPayload.deleted_at = null;
+        insertPayload.deleted_by = null;
+        insertPayload.delete_reason = null;
+        insertPayload.created_at = insertPayload.created_at || now;
+        insertPayload.updated_at = now;
+
+        if (preferredCaseId) {
+          insertPayload.id = preferredCaseId;
+        }
+
+        const insertResult = await trx('found_cases').insert(insertPayload);
+        restoredCaseId = preferredCaseId || extractInsertId(insertResult);
+      }
+
+      if (caseData.matched_lost_case_id) {
+        await trx('lost_cases')
+          .where({ id: caseData.matched_lost_case_id })
+          .update({
+            matched_found_case_id: restoredCaseId,
+            updated_at: now
+          });
+      }
+
+      const existingClaims = await trx('claims')
+        .where({ case_id: restoredCaseId })
+        .count({ count: '*' })
+        .first();
+      if (Number(existingClaims?.count || 0) === 0) {
+        for (const claim of payload.claims || []) {
+          const claimPayload = pickFields(claim, CLAIM_FIELDS);
+          claimPayload.case_id = restoredCaseId;
+          claimPayload.created_at = claimPayload.created_at || now;
+          claimPayload.updated_at = claimPayload.updated_at || now;
+          await trx('claims').insert(claimPayload);
+        }
+      }
+
+      const existingNotifications = await trx('notifications')
+        .where({ case_id: restoredCaseId })
+        .count({ count: '*' })
+        .first();
+      if (Number(existingNotifications?.count || 0) === 0) {
+        for (const notification of payload.notifications || []) {
+          const notificationPayload = pickFields(notification, NOTIFICATION_FIELDS);
+          notificationPayload.case_id = restoredCaseId;
+          notificationPayload.created_at = notificationPayload.created_at || now;
+          notificationPayload.updated_at = notificationPayload.updated_at || now;
+          notificationPayload.sent_at = notificationPayload.sent_at || now;
+          await trx('notifications').insert(notificationPayload);
+        }
+      }
+
+      const existingInventory = await trx('inventory_ledger')
+        .where({ case_id: restoredCaseId })
+        .count({ count: '*' })
+        .first();
+      if (Number(existingInventory?.count || 0) === 0) {
+        for (const movement of payload.inventory || []) {
+          const movementPayload = pickFields(movement, INVENTORY_FIELDS);
+          movementPayload.case_id = restoredCaseId;
+          movementPayload.timestamp = movementPayload.timestamp || now;
+          await trx('inventory_ledger').insert(movementPayload);
+        }
+      }
+
+      if (isSensitiveItemType(caseData.item_type) && String(caseData.status || '').toUpperCase() !== 'RESOLVED') {
+        await trx('inventory_ledger').insert({
+          case_id: restoredCaseId,
+          movement_type: 'IN',
+          handled_by: req.user.id,
+          notes: 'Returned from deleted backup to active cases',
+          timestamp: now
+        });
+      }
+
+      await trx('audit_log').insert({
+        user_id: req.user.id,
+        case_id: restoredCaseId,
+        action: 'CASE_RESTORED_FROM_BACKUP',
+        details: stringifyAuditDetails({
+          backup_id: backupId,
+          restored_by: req.user.id,
+          reference_code: caseData.reference_code
+        }),
+        ip_address: req.ip || null,
+        timestamp: now
+      });
+
+      await trx('deleted_case_backups').where({ id: backupId }).del();
+    });
+
+    return res.json({
+      restored: true,
+      backup_id: backupId,
+      case_id: restoredCaseId,
+      reference_code: caseData.reference_code
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to restore deleted backup', error: error.message });
+  }
+}
+
 module.exports = {
   listUsers,
   createUser,
   updateUser,
-  deactivateUser
+  deactivateUser,
+  listDeletedBackups,
+  getDeletedBackup,
+  restoreDeletedBackup
 };

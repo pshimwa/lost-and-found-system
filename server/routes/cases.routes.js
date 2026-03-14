@@ -11,6 +11,7 @@ const {
   archiveCase,
   revertCase,
   setCaseStatus,
+  deleteCase,
   uploadCasePhoto,
   getCaseAudit
 } = require('../controllers/cases.controller');
@@ -33,6 +34,7 @@ router.post('/:id/resolve', resolveCase);
 router.post('/:id/escalate', escalateCase);
 router.post('/:id/revert', revertCase);
 router.post('/:id/status', requireRole('ADMIN'), setCaseStatus);
+router.delete('/:id', requireRole('ADMIN'), deleteCase);
 router.post('/:id/archive', requireRole('SUPERVISOR', 'ADMIN'), archiveCase);
 router.post('/:id/photo', upload.single('photo'), uploadCasePhoto);
 router.get('/:id/audit', requireRole('SUPERVISOR', 'ADMIN'), getCaseAudit);
