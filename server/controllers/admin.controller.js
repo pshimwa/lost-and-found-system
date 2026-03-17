@@ -174,8 +174,37 @@ async function updateUser(req, res) {
       }
     }
 
+    if (payload.email) {
+      const duplicate = await db('users')
+        .where({ email: payload.email })
+        .whereNot({ id: userId })
+        .first();
+      if (duplicate) {
+        return res.status(409).json({ message: 'User with this email already exists' });
+      }
+    }
+
     if (req.body.password) {
       payload.password_hash = await bcrypt.hash(req.body.password, 12);
+    }
+
+    const nextRole = payload.role ?? existing.role;
+    const nextIsActive = payload.is_active ?? existing.is_active;
+    const wouldRemoveLastActiveAdmin =
+      String(existing.role || '').toUpperCase() === 'ADMIN' &&
+      existing.is_active === true &&
+      (String(nextRole || '').toUpperCase() !== 'ADMIN' || nextIsActive === false);
+
+    if (wouldRemoveLastActiveAdmin) {
+      const adminCountRow = await db('users')
+        .where({ role: 'ADMIN', is_active: true })
+        .count({ count: '*' })
+        .first();
+      if (Number(adminCountRow?.count || 0) <= 1) {
+        return res.status(400).json({
+          message: 'The last active admin user cannot be deactivated or changed to another role'
+        });
+      }
     }
 
     await db('users').where({ id: userId }).update(payload);
@@ -206,21 +235,32 @@ async function deactivateUser(req, res) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    await db('users').where({ id: userId }).update({
-      is_active: false,
-      updated_at: new Date().toISOString()
-    });
+    if (req.user?.id === userId) {
+      return res.status(400).json({ message: 'You cannot delete your own user account' });
+    }
+
+    if (String(existing.role || '').toUpperCase() === 'ADMIN' && existing.is_active === true) {
+      const adminCountRow = await db('users')
+        .where({ role: 'ADMIN', is_active: true })
+        .count({ count: '*' })
+        .first();
+      if (Number(adminCountRow?.count || 0) <= 1) {
+        return res.status(400).json({ message: 'The last active admin user cannot be deleted' });
+      }
+    }
+
+    await db('users').where({ id: userId }).del();
 
     if (req.audit) {
       await req.audit({
-        action: 'USER_DEACTIVATED',
-        details: { user_id: userId }
+        action: 'USER_DELETED',
+        details: { user_id: userId, email: existing.email, role: existing.role }
       });
     }
 
-    return res.json({ message: 'User deactivated', user_id: userId });
+    return res.json({ message: 'User deleted', user_id: userId });
   } catch (error) {
-    return res.status(500).json({ message: 'Failed to deactivate user', error: error.message });
+    return res.status(500).json({ message: 'Failed to delete user', error: error.message });
   }
 }
 
@@ -431,6 +471,38 @@ async function restoreDeletedBackup(req, res) {
   }
 }
 
+async function permanentlyDeleteDeletedBackup(req, res) {
+  try {
+    const backupId = Number(req.params.id);
+    const row = await db('deleted_case_backups').where({ id: backupId }).first();
+
+    if (!row) {
+      return res.status(404).json({ message: 'Deleted backup not found' });
+    }
+
+    await db('deleted_case_backups').where({ id: backupId }).del();
+
+    if (req.audit) {
+      await req.audit({
+        action: 'DELETED_BACKUP_PURGED',
+        caseId: row.case_id || null,
+        details: {
+          backup_id: backupId,
+          reference_code: row.reference_code
+        }
+      });
+    }
+
+    return res.json({
+      deleted: true,
+      backup_id: backupId,
+      reference_code: row.reference_code
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to permanently delete backup', error: error.message });
+  }
+}
+
 module.exports = {
   listUsers,
   createUser,
@@ -438,5 +510,6 @@ module.exports = {
   deactivateUser,
   listDeletedBackups,
   getDeletedBackup,
-  restoreDeletedBackup
+  restoreDeletedBackup,
+  permanentlyDeleteDeletedBackup
 };

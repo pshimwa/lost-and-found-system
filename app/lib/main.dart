@@ -1,15 +1,19 @@
 import 'package:app/core/auth/auth_controller.dart';
 import 'package:app/core/network/api_service.dart';
 import 'package:app/core/theme/app_theme.dart';
+import 'package:app/core/window/window_constraints.dart';
 import 'package:app/features/admin/admin_portal.dart';
 import 'package:app/features/auth/login_screen.dart';
 import 'package:app/features/public/public_portal.dart';
 import 'package:app/features/staff/staff_portal.dart';
+import 'package:app/shared/widgets/portal_minimum_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeWindowConstraints();
   final apiService = ApiService();
   runApp(LostFoundApp(apiService: apiService));
 }
@@ -73,19 +77,29 @@ class _AppRouter extends StatelessWidget {
       routes: [
         GoRoute(
           path: '/login',
-          builder: (context, state) => const LoginScreen(),
+          builder: (context, state) =>
+              const PortalMinimumGuard(child: LoginScreen()),
         ),
         GoRoute(
           path: '/staff',
-          builder: (context, state) => const StaffPortal(),
+          builder: (context, state) => const PortalMinimumGuard(
+            portalName: 'Staff Portal',
+            minSize: Size(715, 700),
+            child: StaffPortal(),
+          ),
         ),
         GoRoute(
           path: '/admin',
-          builder: (context, state) => const AdminPortal(),
+          builder: (context, state) => const PortalMinimumGuard(
+            portalName: 'Admin Portal',
+            minSize: Size(715, 700),
+            child: AdminPortal(),
+          ),
         ),
         GoRoute(
           path: '/public',
-          builder: (context, state) => const PublicPortal(),
+          builder: (context, state) =>
+              const PortalMinimumGuard(child: PublicPortal()),
         ),
       ],
     );

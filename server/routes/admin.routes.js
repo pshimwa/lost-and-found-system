@@ -6,7 +6,8 @@ const {
   deactivateUser,
   listDeletedBackups,
   getDeletedBackup,
-  restoreDeletedBackup
+  restoreDeletedBackup,
+  permanentlyDeleteDeletedBackup
 } = require('../controllers/admin.controller');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
@@ -20,5 +21,6 @@ router.delete('/admin/users/:id', requireAuth, requireRole('ADMIN'), deactivateU
 router.get('/admin/deleted-backups', requireAuth, requireRole('ADMIN'), listDeletedBackups);
 router.get('/admin/deleted-backups/:id', requireAuth, requireRole('ADMIN'), getDeletedBackup);
 router.post('/admin/deleted-backups/:id/restore', requireAuth, requireRole('ADMIN'), restoreDeletedBackup);
+router.delete('/admin/deleted-backups/:id', requireAuth, requireRole('ADMIN'), permanentlyDeleteDeletedBackup);
 
 module.exports = router;

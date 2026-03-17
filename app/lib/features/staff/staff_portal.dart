@@ -652,6 +652,66 @@ Widget _peopleSummaryCell({
   );
 }
 
+Widget _matchWarningInline(String warning) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Icon(
+        Icons.warning_amber_rounded,
+        size: 14,
+        color: Color(0xFFB26A00),
+      ),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Text(
+          warning,
+          style: const TextStyle(
+            fontSize: 10,
+            color: Color(0xFF8A5300),
+            fontWeight: FontWeight.w600,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ],
+  );
+}
+
+Widget _matchStatusCell(String status, {String? warning}) {
+  return Align(
+    alignment: Alignment.centerLeft,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        StatusChip(status: status),
+        if (warning != null && warning.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          SizedBox(width: 120, child: _matchWarningInline(warning)),
+        ],
+      ],
+    ),
+  );
+}
+
+Widget _matchReferenceCell(String reference, {String? warning}) {
+  return Align(
+    alignment: Alignment.centerLeft,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(reference),
+        if (warning != null && warning.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          SizedBox(width: 150, child: _matchWarningInline(warning)),
+        ],
+      ],
+    ),
+  );
+}
+
 String _staffPhotoUrl(BuildContext context, String? rawPath) {
   final baseUrl = context
       .read<AuthController>()
@@ -1004,6 +1064,587 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
     });
   }
 
+  Map<String, dynamic> _documentDetailsMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw;
+    }
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    return const {};
+  }
+
+  bool _isSensitiveRecord(String category, String itemType) {
+    return category.toUpperCase() == 'SENSITIVE_DOCUMENT' ||
+        _kSensitiveItemTypes.contains(itemType.toUpperCase());
+  }
+
+  Future<bool> _showEditRecordDialog({
+    required bool isFoundCase,
+    required int recordId,
+    required Map<String, dynamic> data,
+  }) async {
+    final api = context.read<AuthController>().apiService.client;
+    final formKey = GlobalKey<FormState>();
+    final originalCategory = '${data['category'] ?? 'GENERAL_ITEM'}'
+        .toUpperCase();
+    final originalItemType = '${data['item_type'] ?? 'OTHER'}'.toUpperCase();
+    final originalDocumentDetails = _documentDetailsMap(
+      data['document_details'],
+    );
+    final titleCtrl = TextEditingController(text: '${data['title'] ?? ''}');
+    final descriptionCtrl = TextEditingController(
+      text: '${data['description'] ?? ''}',
+    );
+    final documentNumberCtrl = TextEditingController(
+      text: '${data['document_number'] ?? ''}',
+    );
+    final documentNamesCtrl = TextEditingController(
+      text: '${originalDocumentDetails['document_names'] ?? ''}',
+    );
+    final passportExpiryCtrl = TextEditingController(
+      text: '${originalDocumentDetails['expiry_date'] ?? ''}',
+    );
+    final bankAccountCtrl = TextEditingController(
+      text: '${originalDocumentDetails['bank_account_number'] ?? ''}',
+    );
+    final studentInstitutionCtrl = TextEditingController(
+      text: '${originalDocumentDetails['institution_name'] ?? ''}',
+    );
+    final pickupCtrl = TextEditingController(
+      text: '${data['pickup_point_name'] ?? ''}',
+    );
+    final finderSnapshot = _personSnapshot(data['finder_details']);
+    final finderNameCtrl = TextEditingController(
+      text: '${finderSnapshot?['name'] ?? ''}',
+    );
+    final finderPhoneCtrl = TextEditingController(
+      text: '${finderSnapshot?['phone'] ?? ''}',
+    );
+    final finderEmailCtrl = TextEditingController(
+      text: '${finderSnapshot?['email'] ?? ''}',
+    );
+    final finderNoteCtrl = TextEditingController(
+      text: '${finderSnapshot?['note'] ?? ''}',
+    );
+    final reporterNameCtrl = TextEditingController(
+      text: '${data['reporter_name'] ?? ''}',
+    );
+    final reporterPhoneCtrl = TextEditingController(
+      text: '${data['reporter_phone'] ?? ''}',
+    );
+    final reporterEmailCtrl = TextEditingController(
+      text: '${data['reporter_email'] ?? ''}',
+    );
+
+    String category = originalCategory;
+    String itemType = originalItemType;
+    String district = '${data['district'] ?? kRwandaDistricts.keys.first}';
+    final initialSectorOptions = kRwandaDistricts[district] ?? const [''];
+    String sector = '${data['sector'] ?? initialSectorOptions.first}';
+    DateTime eventDate =
+        DateTime.tryParse(
+          '${data[isFoundCase ? 'found_date' : 'lost_date'] ?? ''}',
+        ) ??
+        DateTime.now();
+    final drivingCategories = <String>{
+      ...((originalDocumentDetails['categories'] as List?) ?? const []).map(
+        (value) => '$value'.toUpperCase(),
+      ),
+    };
+    bool busy = false;
+    bool updated = false;
+
+    Future<void> saveChanges(
+      BuildContext dialogContext,
+      StateSetter setModalState,
+    ) async {
+      final dialogNavigator = Navigator.of(dialogContext);
+      if (!formKey.currentState!.validate()) {
+        return;
+      }
+
+      final sensitive = _isSensitiveRecord(category, itemType);
+      final payload = <String, dynamic>{
+        'category': category,
+        'item_type': itemType,
+        'title': titleCtrl.text.trim(),
+        'description': descriptionCtrl.text.trim(),
+        'district': district,
+        'sector': sector,
+        if (isFoundCase) 'pickup_point_name': pickupCtrl.text.trim(),
+        if (isFoundCase)
+          'found_date':
+              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+        if (!isFoundCase)
+          'lost_date':
+              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+      };
+
+      if (sensitive) {
+        payload['document_number'] = documentNumberCtrl.text.trim();
+        payload['document_details'] = {
+          'document_names': documentNamesCtrl.text.trim(),
+          if (itemType == 'PASSPORT')
+            'expiry_date': passportExpiryCtrl.text.trim(),
+          if (itemType == 'DRIVING_LICENCE')
+            'categories': drivingCategories.toList()..sort(),
+          if (itemType == 'BANK_CARD')
+            'bank_account_number': bankAccountCtrl.text.trim(),
+          if (itemType == 'STUDENT_CARD')
+            'institution_name': studentInstitutionCtrl.text.trim(),
+        };
+      }
+
+      if (isFoundCase) {
+        payload.addAll({
+          'finder_name': finderNameCtrl.text.trim(),
+          'finder_phone': finderPhoneCtrl.text.trim(),
+          'finder_email': finderEmailCtrl.text.trim(),
+          'finder_note': finderNoteCtrl.text.trim(),
+        });
+      } else {
+        payload.addAll({
+          'reporter_name': reporterNameCtrl.text.trim(),
+          'reporter_phone': reporterPhoneCtrl.text.trim(),
+          'reporter_email': reporterEmailCtrl.text.trim(),
+        });
+      }
+
+      setModalState(() => busy = true);
+      try {
+        await api.patch(
+          isFoundCase ? '/cases/$recordId' : '/lost-cases/$recordId',
+          data: payload,
+        );
+        updated = true;
+        if (!mounted) return;
+        dialogNavigator.pop();
+        return;
+      } on DioException catch (e) {
+        final msg = (e.response?.data is Map)
+            ? (e.response!.data['message'] ?? 'Update failed')
+            : 'Update failed';
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(msg.toString())));
+        }
+      }
+      if (dialogContext.mounted) {
+        setModalState(() => busy = false);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final sensitive = _isSensitiveRecord(category, itemType);
+            final itemTypeOptions = category == 'SENSITIVE_DOCUMENT'
+                ? _kSensitiveItemTypes
+                : _kGeneralItemTypes;
+            final sectorOptions = kRwandaDistricts[district] ?? const [];
+            if (!itemTypeOptions.contains(itemType)) {
+              itemType = itemTypeOptions.first;
+            }
+            if (!sectorOptions.contains(sector) && sectorOptions.isNotEmpty) {
+              sector = sectorOptions.first;
+            }
+
+            return AlertDialog(
+              title: Text(isFoundCase ? 'Edit Found Case' : 'Edit Lost Report'),
+              content: SizedBox(
+                width: 620,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: category,
+                                decoration: _staffInputDecoration('Category'),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'SENSITIVE_DOCUMENT',
+                                    child: Text('Sensitive Document'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'GENERAL_ITEM',
+                                    child: Text('General Item'),
+                                  ),
+                                ],
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() {
+                                            category = value;
+                                            itemType =
+                                                (value == 'SENSITIVE_DOCUMENT')
+                                                ? _kSensitiveItemTypes.first
+                                                : _kGeneralItemTypes.first;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: itemType,
+                                decoration: _staffInputDecoration('Item Type'),
+                                items: itemTypeOptions
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          _formatEnumLabel(value),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() => itemType = value);
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (sensitive) ...[
+                          TextFormField(
+                            controller: documentNumberCtrl,
+                            decoration: _staffInputDecoration(
+                              'Document Number',
+                            ),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: documentNamesCtrl,
+                            decoration: _staffInputDecoration(
+                              'Names on Document',
+                            ),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          if (itemType == 'PASSPORT') ...[
+                            TextFormField(
+                              controller: passportExpiryCtrl,
+                              decoration: _staffInputDecoration(
+                                'Passport Expiry Date (YYYY-MM-DD)',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'BANK_CARD') ...[
+                            TextFormField(
+                              controller: bankAccountCtrl,
+                              decoration: _staffInputDecoration(
+                                'Bank Account Number',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'DRIVING_LICENCE') ...[
+                            const Text(
+                              'Driving Licence Categories',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: ['A', 'B', 'C', 'D', 'E', 'F'].map((
+                                value,
+                              ) {
+                                return FilterChip(
+                                  selected: drivingCategories.contains(value),
+                                  label: Text(value),
+                                  onSelected: busy
+                                      ? null
+                                      : (selected) {
+                                          setModalState(() {
+                                            if (selected) {
+                                              drivingCategories.add(value);
+                                            } else {
+                                              drivingCategories.remove(value);
+                                            }
+                                          });
+                                        },
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'STUDENT_CARD') ...[
+                            TextFormField(
+                              controller: studentInstitutionCtrl,
+                              decoration: _staffInputDecoration(
+                                'Institution Name (optional)',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        ],
+                        TextFormField(
+                          controller: titleCtrl,
+                          decoration: _staffInputDecoration('Title'),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Required'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: descriptionCtrl,
+                          maxLines: 3,
+                          decoration: _staffInputDecoration('Description'),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: district,
+                                decoration: _staffInputDecoration('District'),
+                                items: kRwandaDistricts.keys
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          value,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() {
+                                            district = value;
+                                            sector =
+                                                (kRwandaDistricts[value] ??
+                                                        const [''])
+                                                    .first;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: sector,
+                                decoration: _staffInputDecoration('Sector'),
+                                items: sectorOptions
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          value,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() => sector = value);
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: busy
+                              ? null
+                              : () async {
+                                  final selected = await showDatePicker(
+                                    context: dialogContext,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime.now(),
+                                    initialDate: eventDate,
+                                  );
+                                  if (selected != null) {
+                                    setModalState(() => eventDate = selected);
+                                  }
+                                },
+                          child: InputDecorator(
+                            decoration: _staffInputDecoration(
+                              isFoundCase ? 'Found Date' : 'Lost Date',
+                            ),
+                            child: Text(
+                              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (isFoundCase) ...[
+                          TextFormField(
+                            controller: pickupCtrl,
+                            decoration: _staffInputDecoration('Pickup Point'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: finderNameCtrl,
+                            decoration: _staffInputDecoration(
+                              'Found / Brought By',
+                            ),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: finderPhoneCtrl,
+                                  decoration: _staffInputDecoration(
+                                    'Finder Phone (optional)',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: finderEmailCtrl,
+                                  decoration: _staffInputDecoration(
+                                    'Finder Email (optional)',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: finderNoteCtrl,
+                            maxLines: 2,
+                            decoration: _staffInputDecoration('Finder Note'),
+                          ),
+                        ] else ...[
+                          TextFormField(
+                            controller: reporterNameCtrl,
+                            decoration: _staffInputDecoration('Reporter Name'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: reporterPhoneCtrl,
+                            decoration: _staffInputDecoration('Reporter Phone'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: reporterEmailCtrl,
+                            decoration: _staffInputDecoration(
+                              'Reporter Email (optional)',
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Text(
+                          'Saving will resubmit this record for matching again when matching details changed.',
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: busy
+                      ? null
+                      : () => saveChanges(dialogContext, setModalState),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: Text(busy ? 'Saving...' : 'Save Changes'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    await Future<void>.delayed(kThemeAnimationDuration);
+    titleCtrl.dispose();
+    descriptionCtrl.dispose();
+    documentNumberCtrl.dispose();
+    documentNamesCtrl.dispose();
+    passportExpiryCtrl.dispose();
+    bankAccountCtrl.dispose();
+    studentInstitutionCtrl.dispose();
+    pickupCtrl.dispose();
+    finderNameCtrl.dispose();
+    finderPhoneCtrl.dispose();
+    finderEmailCtrl.dispose();
+    finderNoteCtrl.dispose();
+    reporterNameCtrl.dispose();
+    reporterPhoneCtrl.dispose();
+    reporterEmailCtrl.dispose();
+
+    return updated;
+  }
+
   Future<void> _showCaseDetails(int caseId) async {
     final api = context.read<AuthController>().apiService.client;
     final response = await api.get<Map<String, dynamic>>('/cases/$caseId');
@@ -1052,6 +1693,9 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
       'ESCALATED',
       'ARCHIVED',
     }.contains(status);
+    final canEdit =
+        !const {'RESOLVED', 'ARCHIVED'}.contains(status) &&
+        !claims.any((claim) => '${claim['status'] ?? ''}' != 'REJECTED');
     if (!mounted) return;
 
     await showDialog<void>(
@@ -1119,6 +1763,13 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                       _detailRow(
                         'Matched Lost Report',
                         '${data['matched_lost_reference']}',
+                      ),
+                    if ('${data['matched_lost_name_warning'] ?? ''}'
+                        .trim()
+                        .isNotEmpty)
+                      _detailRow(
+                        'Match Review',
+                        '${data['matched_lost_name_warning']}',
                       ),
                     if (matchedName != null) ...[
                       const SizedBox(height: 16),
@@ -1282,6 +1933,35 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
+                onPressed: canEdit
+                    ? () async {
+                        final detailNavigator = Navigator.of(context);
+                        final messenger = ScaffoldMessenger.of(this.context);
+                        detailNavigator.pop();
+                        await Future<void>.delayed(Duration.zero);
+                        if (!mounted) return;
+                        final updated = await _showEditRecordDialog(
+                          isFoundCase: true,
+                          recordId: caseId,
+                          data: data,
+                        );
+                        if (!mounted || !updated) return;
+                        await _load();
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Case updated and resubmitted for matching.',
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit & Resubmit'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
                 onPressed: () => _printCaseDetails(data),
                 icon: const Icon(Icons.print_outlined, size: 16),
                 label: const Text('Print'),
@@ -1396,6 +2076,10 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
     final api = context.read<AuthController>().apiService.client;
     final response = await api.get<Map<String, dynamic>>('/lost-cases/$caseId');
     final data = response.data ?? {};
+    final canEdit = !const {
+      'RESOLVED',
+      'ARCHIVED',
+    }.contains('${data['status'] ?? 'OPEN'}');
     if (!mounted) return;
 
     await showDialog<void>(
@@ -1454,6 +2138,13 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                     'Matched Found Case',
                     '${data['matched_found_reference'] ?? '-'}',
                   ),
+                  if ('${data['matched_found_name_warning'] ?? ''}'
+                      .trim()
+                      .isNotEmpty)
+                    _detailRow(
+                      'Match Review',
+                      '${data['matched_found_name_warning']}',
+                    ),
                   if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
                     const SizedBox(height: 14),
                     _staffCasePhotoPreview(
@@ -1478,12 +2169,52 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                     ),
                   ],
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Close'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: canEdit
+                              ? () async {
+                                  final detailNavigator = Navigator.of(context);
+                                  final messenger = ScaffoldMessenger.of(
+                                    this.context,
+                                  );
+                                  detailNavigator.pop();
+                                  await Future<void>.delayed(Duration.zero);
+                                  if (!mounted) return;
+                                  final updated = await _showEditRecordDialog(
+                                    isFoundCase: false,
+                                    recordId: caseId,
+                                    data: data,
+                                  );
+                                  if (!mounted || !updated) return;
+                                  await _load();
+                                  if (!mounted) return;
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Lost report updated and resubmitted for matching.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text('Edit & Resubmit'),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2265,7 +2996,10 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                               notified: item.lastNotifiedDetails,
                               resolved: item.resolutionDetails,
                             ),
-                            StatusChip(status: item.status),
+                            _matchStatusCell(
+                              item.status,
+                              warning: item.matchedLostNameWarning,
+                            ),
                           ],
                         );
                       }).toList(),
@@ -2300,8 +3034,12 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                               '${item['reporter_name'] ?? '-'}',
                               overflow: TextOverflow.ellipsis,
                             ),
-                            Text('${item['matched_found_reference'] ?? '-'}'),
-                            StatusChip(status: '${item['status'] ?? 'OPEN'}'),
+                            _matchReferenceCell(
+                              '${item['matched_found_reference'] ?? '-'}',
+                              warning:
+                                  item['matched_found_name_warning']?.toString(),
+                            ),
+                            _matchStatusCell('${item['status'] ?? 'OPEN'}'),
                           ],
                         );
                       }).toList(),
@@ -2311,7 +3049,9 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
         );
         return _staffCard(
           title: 'Cases',
-          child: compact ? SingleChildScrollView(child: content) : content,
+          child: Expanded(
+            child: compact ? SingleChildScrollView(child: content) : content,
+          ),
         );
       },
     );
@@ -2332,6 +3072,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _documentNumber = TextEditingController();
+  final _documentNames = TextEditingController();
   final _passportExpiry = TextEditingController();
   final _bankAccountNumber = TextEditingController();
   final _studentInstitution = TextEditingController();
@@ -2363,6 +3104,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
     _title.dispose();
     _description.dispose();
     _documentNumber.dispose();
+    _documentNames.dispose();
     _passportExpiry.dispose();
     _bankAccountNumber.dispose();
     _studentInstitution.dispose();
@@ -2401,17 +3143,24 @@ class _CreateCasePageState extends State<_CreateCasePage> {
   }
 
   Map<String, dynamic> get _documentDetailsPayload {
+    final payload = <String, dynamic>{
+      'document_names': _documentNames.text.trim(),
+    };
     switch (_itemType) {
       case 'PASSPORT':
-        return {'expiry_date': _passportExpiry.text.trim()};
+        payload['expiry_date'] = _passportExpiry.text.trim();
+        return payload;
       case 'DRIVING_LICENCE':
-        return {'categories': _drivingCategories.toList()..sort()};
+        payload['categories'] = _drivingCategories.toList()..sort();
+        return payload;
       case 'BANK_CARD':
-        return {'bank_account_number': _bankAccountNumber.text.trim()};
+        payload['bank_account_number'] = _bankAccountNumber.text.trim();
+        return payload;
       case 'STUDENT_CARD':
-        return {'institution_name': _studentInstitution.text.trim()};
+        payload['institution_name'] = _studentInstitution.text.trim();
+        return payload;
       default:
-        return {};
+        return payload;
     }
   }
 
@@ -2588,6 +3337,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
       _title.clear();
       _description.clear();
       _documentNumber.clear();
+      _documentNames.clear();
       _passportExpiry.clear();
       _bankAccountNumber.clear();
       _studentInstitution.clear();
@@ -2746,6 +3496,16 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                       TextFormField(
                         controller: _documentNumber,
                         decoration: _staffInputDecoration(_documentNumberLabel),
+                        validator: (v) =>
+                            _isSensitive && (v == null || v.trim().isEmpty)
+                            ? 'Required'
+                            : null,
+                      ),
+                    if (_isSensitive) const SizedBox(height: 12),
+                    if (_isSensitive)
+                      TextFormField(
+                        controller: _documentNames,
+                        decoration: _staffInputDecoration('Names on Document'),
                         validator: (v) =>
                             _isSensitive && (v == null || v.trim().isEmpty)
                             ? 'Required'
@@ -3107,10 +3867,10 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                       child: Text(
                         _isFoundMode
                             ? (_isSensitive
-                                  ? 'Optional photo. Staff/Admin can view it, but it stays hidden from the public portal for sensitive items.'
+                                  ? 'Optional photo. Sensitive-item photos are shown to the public only as a heavily blurred preview.'
                                   : 'Optional photo. General-item photos may be shown publicly to help the owner recognize the item.')
                             : (_isSensitive
-                                  ? 'Optional lost-item photo. Staff/Admin can use it for matching, but it stays hidden from the public portal for sensitive items.'
+                                  ? 'Optional lost-item photo. Staff/Admin can use it for matching. If a matching found case is published, the public preview stays heavily blurred.'
                                   : 'Optional lost-item photo. Staff/Admin can use it to compare future found cases.'),
                         style: TextStyle(
                           fontSize: 12,
@@ -3283,7 +4043,8 @@ class _RegistrySearchPageState extends State<_RegistrySearchPage> {
   }
 
   Future<void> _showRegistryDetails(Map<String, dynamic> row) async {
-    await showDialog<void>(
+    final canDelete = '${row['source'] ?? ''}'.toUpperCase() == 'MANUAL';
+    final action = await showDialog<String>(
       context: context,
       builder: (context) {
         final screenHeight = MediaQuery.of(context).size.height;
@@ -3345,6 +4106,15 @@ class _RegistrySearchPageState extends State<_RegistrySearchPage> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
+                      if (canDelete)
+                        TextButton.icon(
+                          onPressed: () => Navigator.pop(context, 'delete'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.red,
+                          ),
+                          icon: const Icon(Icons.delete_forever, size: 16),
+                          label: const Text('Delete'),
+                        ),
                       OutlinedButton.icon(
                         onPressed: () => _printRegistryDetails(
                           fields,
@@ -3355,7 +4125,7 @@ class _RegistrySearchPageState extends State<_RegistrySearchPage> {
                       ),
                       const Spacer(),
                       TextButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.pop(context, 'close'),
                         child: const Text('Close'),
                       ),
                     ],
@@ -3367,6 +4137,69 @@ class _RegistrySearchPageState extends State<_RegistrySearchPage> {
         );
       },
     );
+
+    if (action == 'delete') {
+      await _deleteRegistryEntry(row);
+    }
+  }
+
+  Future<void> _deleteRegistryEntry(Map<String, dynamic> row) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Registry Entry'),
+        content: Text(
+          '${row['full_name'] ?? 'This person'} will be permanently removed from the registry.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    try {
+      final res = await api.delete(
+        '/admin/registry/${row['id']}',
+      );
+      if (!mounted) return;
+      setState(() {
+        _page = 1;
+      });
+      await _search();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['full_name'] ?? row['full_name'] ?? 'Registry entry'} deleted permanently.',
+          ),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Delete failed')
+          : 'Delete failed';
+      messenger.showSnackBar(
+        SnackBar(content: Text(msg.toString())),
+      );
+    }
   }
 
   Future<void> _printRegistryDetails(

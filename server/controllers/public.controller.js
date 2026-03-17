@@ -4,6 +4,10 @@ const { maskDocument } = require('../utils/maskDocument');
 const { isSensitiveItemType, requireFields } = require('../utils/validators');
 const { STRICT_APPROVAL_ITEM_TYPES } = require('../utils/constants');
 const {
+  ensurePublicBlurPhoto,
+  resolveStoredPhotoPath
+} = require('../services/publicPhotoService');
+const {
   cleanString,
   normalizeDocumentNumber,
   parseDocumentDetails,
@@ -66,7 +70,9 @@ function toPublicCase(caseRow) {
     status: caseRow.status,
     pickup_point_name: caseRow.pickup_point_name,
     found_date: caseRow.found_date,
-    photo_path: sensitive ? null : caseRow.photo_path
+    photo_path: caseRow.photo_path
+      ? (sensitive ? `/public/cases/${caseRow.id}/photo` : caseRow.photo_path)
+      : null
   };
 }
 
@@ -149,6 +155,40 @@ async function searchCases(req, res) {
     return res.json(rows.map(toPublicCase));
   } catch (error) {
     return res.status(500).json({ message: 'Search failed', error: error.message });
+  }
+}
+
+async function getPublicCasePhoto(req, res) {
+  try {
+    const caseId = Number(req.params.id);
+    const caseRow = await db('found_cases')
+      .where({ id: caseId })
+      .whereNull('deleted_at')
+      .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
+      .first();
+
+    if (!caseRow?.photo_path) {
+      return res.status(404).json({ message: 'Photo not found' });
+    }
+
+    const sensitive =
+      String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
+      isSensitiveItemType(caseRow.item_type);
+
+    const photo = sensitive
+      ? await ensurePublicBlurPhoto(caseRow.photo_path)
+      : {
+          absolutePath: resolveStoredPhotoPath(caseRow.photo_path)
+        };
+
+    if (!photo?.absolutePath) {
+      return res.status(404).json({ message: 'Photo not found' });
+    }
+
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(photo.absolutePath);
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to load photo', error: error.message });
   }
 }
 
@@ -429,6 +469,7 @@ async function publicOtpVerify(req, res) {
 module.exports = {
   listRecentCases,
   searchCases,
+  getPublicCasePhoto,
   submitClaim,
   publicOtpRequest,
   publicOtpVerify

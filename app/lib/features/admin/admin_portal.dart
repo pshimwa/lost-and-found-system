@@ -350,6 +350,23 @@ class _NavItem {
   });
 }
 
+const List<String> _kSensitiveItemTypes = [
+  'NATIONAL_ID',
+  'PASSPORT',
+  'DRIVING_LICENCE',
+  'BANK_CARD',
+  'STUDENT_CARD',
+];
+
+const List<String> _kGeneralItemTypes = [
+  'WALLET',
+  'BAG',
+  'PHONE',
+  'KEYS',
+  'GLASSES',
+  'OTHER',
+];
+
 String _adminFormatLabel(String value) {
   return value
       .toLowerCase()
@@ -763,12 +780,14 @@ class _AdminCasesPage extends StatefulWidget {
 
 class _AdminCasesPageState extends State<_AdminCasesPage> {
   bool _loading = true;
+  String _caseMode = 'FOUND';
   List<FoundCase> _cases = const [];
+  List<Map<String, dynamic>> _lostCases = const [];
   String? _status;
   String? _district;
   final _searchCtrl = TextEditingController();
   Timer? _refreshTimer;
-  static const List<String> _statusOptions = [
+  static const List<String> _foundStatusOptions = [
     'UNMATCHED',
     'MATCHED',
     'NOTIFIED',
@@ -777,6 +796,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     'READY_FOR_PICKUP',
     'RESOLVED',
     'ESCALATED',
+    'ARCHIVED',
+  ];
+  static const List<String> _lostStatusOptions = [
+    'OPEN',
+    'MATCHED',
+    'NOTIFIED',
+    'RESOLVED',
     'ARCHIVED',
   ];
 
@@ -802,30 +828,57 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     if (!silent) {
       setState(() => _loading = true);
     }
-    final res = await context
-        .read<AuthController>()
-        .apiService
-        .client
-        .get<Map<String, dynamic>>(
-          '/cases',
-          queryParameters: {
-            'pageSize': 300,
-            if (_status != null && _status!.isNotEmpty) 'status': _status,
-            if (_district != null && _district!.isNotEmpty)
-              'district': _district,
-          },
-        );
+    final api = context.read<AuthController>().apiService.client;
+    final query = _searchCtrl.text.trim().toLowerCase();
+
+    if (_caseMode == 'FOUND') {
+      final res = await api.get<Map<String, dynamic>>(
+        '/cases',
+        queryParameters: {
+          'pageSize': 300,
+          if (_status != null && _status!.isNotEmpty) 'status': _status,
+          if (_district != null && _district!.isNotEmpty) 'district': _district,
+        },
+      );
+      setState(() {
+        final rows = ((res.data?['data'] as List?) ?? [])
+            .map((e) => FoundCase.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _cases = query.isEmpty
+            ? rows
+            : rows.where((entry) {
+                return entry.referenceCode.toLowerCase().contains(query) ||
+                    entry.title.toLowerCase().contains(query) ||
+                    entry.district.toLowerCase().contains(query);
+              }).toList();
+        _loading = false;
+      });
+      return;
+    }
+
+    final res = await api.get<Map<String, dynamic>>(
+      '/lost-cases',
+      queryParameters: {
+        'pageSize': 300,
+        if (_status != null && _status!.isNotEmpty) 'status': _status,
+        if (_district != null && _district!.isNotEmpty) 'district': _district,
+      },
+    );
     setState(() {
       final rows = ((res.data?['data'] as List?) ?? [])
-          .map((e) => FoundCase.fromJson(e as Map<String, dynamic>))
+          .map((e) => e as Map<String, dynamic>)
           .toList();
-      final query = _searchCtrl.text.trim().toLowerCase();
-      _cases = query.isEmpty
+      _lostCases = query.isEmpty
           ? rows
           : rows.where((entry) {
-              return entry.referenceCode.toLowerCase().contains(query) ||
-                  entry.title.toLowerCase().contains(query) ||
-                  entry.district.toLowerCase().contains(query);
+              return '${entry['reference_code'] ?? ''}'.toLowerCase().contains(
+                    query,
+                  ) ||
+                  '${entry['title'] ?? ''}'.toLowerCase().contains(query) ||
+                  '${entry['district'] ?? ''}'.toLowerCase().contains(query) ||
+                  '${entry['reporter_name'] ?? ''}'.toLowerCase().contains(
+                    query,
+                  );
             }).toList();
       _loading = false;
     });
@@ -923,6 +976,604 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     return parts.isEmpty ? '-' : parts.join(' | ');
   }
 
+  Map<String, dynamic> _documentDetailsMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw;
+    }
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    return const {};
+  }
+
+  bool _isSensitiveRecord(String category, String itemType) {
+    return category.toUpperCase() == 'SENSITIVE_DOCUMENT' ||
+        _kSensitiveItemTypes.contains(itemType.toUpperCase());
+  }
+
+  Future<bool> _showEditRecordDialog({
+    required bool isFoundCase,
+    required int recordId,
+    required Map<String, dynamic> data,
+  }) async {
+    final api = context.read<AuthController>().apiService.client;
+    final formKey = GlobalKey<FormState>();
+    final originalCategory = '${data['category'] ?? 'GENERAL_ITEM'}'
+        .toUpperCase();
+    final originalItemType = '${data['item_type'] ?? 'OTHER'}'.toUpperCase();
+    final originalDocumentDetails = _documentDetailsMap(
+      data['document_details'],
+    );
+
+    final titleCtrl = TextEditingController(text: '${data['title'] ?? ''}');
+    final descriptionCtrl = TextEditingController(
+      text: '${data['description'] ?? ''}',
+    );
+    final documentNumberCtrl = TextEditingController(
+      text: '${data['document_number'] ?? ''}',
+    );
+    final documentNamesCtrl = TextEditingController(
+      text: '${originalDocumentDetails['document_names'] ?? ''}',
+    );
+    final passportExpiryCtrl = TextEditingController(
+      text: '${originalDocumentDetails['expiry_date'] ?? ''}',
+    );
+    final bankAccountCtrl = TextEditingController(
+      text: '${originalDocumentDetails['bank_account_number'] ?? ''}',
+    );
+    final studentInstitutionCtrl = TextEditingController(
+      text: '${originalDocumentDetails['institution_name'] ?? ''}',
+    );
+    final pickupCtrl = TextEditingController(
+      text: '${data['pickup_point_name'] ?? ''}',
+    );
+    final finderNameCtrl = TextEditingController(
+      text:
+          '${_personSnapshot(data['finder_details'])?['name'] ?? data['finder_name'] ?? ''}',
+    );
+    final finderPhoneCtrl = TextEditingController(
+      text:
+          '${_personSnapshot(data['finder_details'])?['phone'] ?? data['finder_phone'] ?? ''}',
+    );
+    final finderEmailCtrl = TextEditingController(
+      text:
+          '${_personSnapshot(data['finder_details'])?['email'] ?? data['finder_email'] ?? ''}',
+    );
+    final finderNoteCtrl = TextEditingController(
+      text:
+          '${_personSnapshot(data['finder_details'])?['note'] ?? data['finder_note'] ?? ''}',
+    );
+    final reporterNameCtrl = TextEditingController(
+      text: '${data['reporter_name'] ?? ''}',
+    );
+    final reporterPhoneCtrl = TextEditingController(
+      text: '${data['reporter_phone'] ?? ''}',
+    );
+    final reporterEmailCtrl = TextEditingController(
+      text: '${data['reporter_email'] ?? ''}',
+    );
+
+    String category = originalCategory;
+    String itemType = originalItemType;
+    String district = '${data['district'] ?? kRwandaDistricts.keys.first}';
+    final initialSectorOptions = kRwandaDistricts[district] ?? const [''];
+    String sector = '${data['sector'] ?? initialSectorOptions.first}';
+    DateTime eventDate =
+        DateTime.tryParse(
+          '${data[isFoundCase ? 'found_date' : 'lost_date'] ?? ''}',
+        ) ??
+        DateTime.now();
+    final drivingCategories = <String>{
+      ...((originalDocumentDetails['categories'] as List?) ?? const []).map(
+        (value) => '$value'.toUpperCase(),
+      ),
+    };
+    bool busy = false;
+    bool updated = false;
+
+    InputDecoration inputDecoration(String label, {String? helperText}) {
+      return InputDecoration(
+        labelText: label,
+        helperText: helperText,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        isDense: true,
+      );
+    }
+
+    Future<void> saveChanges(
+      BuildContext dialogContext,
+      StateSetter setModalState,
+    ) async {
+      final dialogNavigator = Navigator.of(dialogContext);
+      if (!formKey.currentState!.validate()) {
+        return;
+      }
+      final sensitive = _isSensitiveRecord(category, itemType);
+      final payload = <String, dynamic>{
+        'category': category,
+        'item_type': itemType,
+        'title': titleCtrl.text.trim(),
+        'description': descriptionCtrl.text.trim(),
+        'district': district,
+        'sector': sector,
+        if (isFoundCase) 'pickup_point_name': pickupCtrl.text.trim(),
+        if (isFoundCase)
+          'found_date':
+              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+        if (!isFoundCase)
+          'lost_date':
+              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+      };
+
+      if (sensitive) {
+        payload['document_number'] = documentNumberCtrl.text.trim();
+        payload['document_details'] = {
+          'document_names': documentNamesCtrl.text.trim(),
+          if (itemType == 'PASSPORT')
+            'expiry_date': passportExpiryCtrl.text.trim(),
+          if (itemType == 'DRIVING_LICENCE')
+            'categories': drivingCategories.toList()..sort(),
+          if (itemType == 'BANK_CARD')
+            'bank_account_number': bankAccountCtrl.text.trim(),
+          if (itemType == 'STUDENT_CARD')
+            'institution_name': studentInstitutionCtrl.text.trim(),
+        };
+      }
+
+      if (isFoundCase) {
+        payload.addAll({
+          'finder_name': finderNameCtrl.text.trim(),
+          'finder_phone': finderPhoneCtrl.text.trim(),
+          'finder_email': finderEmailCtrl.text.trim(),
+          'finder_note': finderNoteCtrl.text.trim(),
+        });
+      } else {
+        payload.addAll({
+          'reporter_name': reporterNameCtrl.text.trim(),
+          'reporter_phone': reporterPhoneCtrl.text.trim(),
+          'reporter_email': reporterEmailCtrl.text.trim(),
+        });
+      }
+
+      setModalState(() => busy = true);
+      try {
+        await api.patch(
+          isFoundCase ? '/cases/$recordId' : '/lost-cases/$recordId',
+          data: payload,
+        );
+        updated = true;
+        if (!mounted) return;
+        dialogNavigator.pop();
+        return;
+      } on DioException catch (e) {
+        final msg = (e.response?.data is Map)
+            ? (e.response!.data['message'] ?? 'Update failed')
+            : 'Update failed';
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(msg.toString())));
+        }
+      }
+      if (dialogContext.mounted) {
+        setModalState(() => busy = false);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final sensitive = _isSensitiveRecord(category, itemType);
+            final itemTypeOptions = category == 'SENSITIVE_DOCUMENT'
+                ? _kSensitiveItemTypes
+                : _kGeneralItemTypes;
+            final sectorOptions = kRwandaDistricts[district] ?? const [];
+            if (!itemTypeOptions.contains(itemType)) {
+              itemType = itemTypeOptions.first;
+            }
+            if (!sectorOptions.contains(sector) && sectorOptions.isNotEmpty) {
+              sector = sectorOptions.first;
+            }
+
+            return AlertDialog(
+              title: Text(isFoundCase ? 'Edit Found Case' : 'Edit Lost Report'),
+              content: SizedBox(
+                width: 640,
+                child: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: category,
+                                decoration: inputDecoration('Category'),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'SENSITIVE_DOCUMENT',
+                                    child: Text('Sensitive Document'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'GENERAL_ITEM',
+                                    child: Text('General Item'),
+                                  ),
+                                ],
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() {
+                                            category = value;
+                                            itemType =
+                                                (value == 'SENSITIVE_DOCUMENT')
+                                                ? _kSensitiveItemTypes.first
+                                                : _kGeneralItemTypes.first;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: itemType,
+                                decoration: inputDecoration('Item Type'),
+                                items: itemTypeOptions
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          _adminFormatLabel(value),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() => itemType = value);
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (sensitive) ...[
+                          TextFormField(
+                            controller: documentNumberCtrl,
+                            decoration: inputDecoration('Document Number'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: documentNamesCtrl,
+                            decoration: inputDecoration('Names on Document'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          if (itemType == 'PASSPORT') ...[
+                            TextFormField(
+                              controller: passportExpiryCtrl,
+                              decoration: inputDecoration(
+                                'Passport Expiry Date (YYYY-MM-DD)',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'BANK_CARD') ...[
+                            TextFormField(
+                              controller: bankAccountCtrl,
+                              decoration: inputDecoration(
+                                'Bank Account Number',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'DRIVING_LICENCE') ...[
+                            const Text(
+                              'Driving Licence Categories',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: ['A', 'B', 'C', 'D', 'E', 'F'].map((
+                                value,
+                              ) {
+                                return FilterChip(
+                                  selected: drivingCategories.contains(value),
+                                  label: Text(value),
+                                  onSelected: busy
+                                      ? null
+                                      : (selected) {
+                                          setModalState(() {
+                                            if (selected) {
+                                              drivingCategories.add(value);
+                                            } else {
+                                              drivingCategories.remove(value);
+                                            }
+                                          });
+                                        },
+                                );
+                              }).toList(),
+                            ),
+                            if (drivingCategories.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'Select at least one category.',
+                                  style: TextStyle(
+                                    color: Colors.grey[600],
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (itemType == 'STUDENT_CARD') ...[
+                            TextFormField(
+                              controller: studentInstitutionCtrl,
+                              decoration: inputDecoration(
+                                'Institution Name (optional)',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        ],
+                        TextFormField(
+                          controller: titleCtrl,
+                          decoration: inputDecoration('Title'),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Required'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: descriptionCtrl,
+                          maxLines: 3,
+                          decoration: inputDecoration('Description'),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: district,
+                                decoration: inputDecoration('District'),
+                                items: kRwandaDistricts.keys
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          value,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() {
+                                            district = value;
+                                            sector =
+                                                (kRwandaDistricts[value] ??
+                                                        const [''])
+                                                    .first;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                initialValue: sector,
+                                decoration: inputDecoration('Sector'),
+                                items: sectorOptions
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: Text(
+                                          value,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: busy
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setModalState(() => sector = value);
+                                        }
+                                      },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        InkWell(
+                          onTap: busy
+                              ? null
+                              : () async {
+                                  final selected = await showDatePicker(
+                                    context: dialogContext,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime.now(),
+                                    initialDate: eventDate,
+                                  );
+                                  if (selected != null) {
+                                    setModalState(() => eventDate = selected);
+                                  }
+                                },
+                          child: InputDecorator(
+                            decoration: inputDecoration(
+                              isFoundCase ? 'Found Date' : 'Lost Date',
+                            ),
+                            child: Text(
+                              '${eventDate.year.toString().padLeft(4, '0')}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (isFoundCase) ...[
+                          TextFormField(
+                            controller: pickupCtrl,
+                            decoration: inputDecoration('Pickup Point'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: finderNameCtrl,
+                            decoration: inputDecoration('Found / Brought By'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: finderPhoneCtrl,
+                                  decoration: inputDecoration(
+                                    'Finder Phone (optional)',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: finderEmailCtrl,
+                                  decoration: inputDecoration(
+                                    'Finder Email (optional)',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: finderNoteCtrl,
+                            maxLines: 2,
+                            decoration: inputDecoration('Finder Note'),
+                          ),
+                        ] else ...[
+                          TextFormField(
+                            controller: reporterNameCtrl,
+                            decoration: inputDecoration('Reporter Name'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: reporterPhoneCtrl,
+                            decoration: inputDecoration('Reporter Phone'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                ? 'Required'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: reporterEmailCtrl,
+                            decoration: inputDecoration(
+                              'Reporter Email (optional)',
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Text(
+                          'Saving will resubmit this record for matching again when matching details changed.',
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: busy
+                      ? null
+                      : () => saveChanges(dialogContext, setModalState),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  child: Text(busy ? 'Saving...' : 'Save Changes'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    await Future<void>.delayed(kThemeAnimationDuration);
+    titleCtrl.dispose();
+    descriptionCtrl.dispose();
+    documentNumberCtrl.dispose();
+    documentNamesCtrl.dispose();
+    passportExpiryCtrl.dispose();
+    bankAccountCtrl.dispose();
+    studentInstitutionCtrl.dispose();
+    pickupCtrl.dispose();
+    finderNameCtrl.dispose();
+    finderPhoneCtrl.dispose();
+    finderEmailCtrl.dispose();
+    finderNoteCtrl.dispose();
+    reporterNameCtrl.dispose();
+    reporterPhoneCtrl.dispose();
+    reporterEmailCtrl.dispose();
+    return updated;
+  }
+
   Widget _personStageCard(
     String title,
     Map<String, dynamic>? snapshot, {
@@ -1011,6 +1662,66 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         ),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Widget _matchWarningInline(String warning) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          size: 14,
+          color: Color(0xFFB26A00),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            warning,
+            style: const TextStyle(
+              fontSize: 10,
+              color: Color(0xFF8A5300),
+              fontWeight: FontWeight.w600,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _matchStatusCell(String status, {String? warning}) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StatusChip(status: status),
+          if (warning != null && warning.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SizedBox(width: 120, child: _matchWarningInline(warning)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _matchReferenceCell(String reference, {String? warning}) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(reference),
+          if (warning != null && warning.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SizedBox(width: 150, child: _matchWarningInline(warning)),
+          ],
+        ],
       ),
     );
   }
@@ -1361,7 +2072,64 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     }
   }
 
-  Future<void> _showDeletedBackupDetailsById(int backupId) async {
+  Future<bool> _permanentlyDeleteDeletedBackup(
+    int backupId,
+    String referenceCode,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Permanently'),
+        content: Text(
+          '$referenceCode will be removed from deleted backups permanently and cannot be restored.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return false;
+    }
+
+    try {
+      final res = await context.read<AuthController>().apiService.client.delete(
+        '/admin/deleted-backups/$backupId',
+      );
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['reference_code'] ?? referenceCode} permanently deleted from backups.',
+          ),
+        ),
+      );
+      return true;
+    } on DioException catch (e) {
+      if (!mounted) return false;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Permanent delete failed')
+          : 'Permanent delete failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
+      return false;
+    }
+  }
+
+  Future<bool> _showDeletedBackupDetailsById(int backupId) async {
     final res = await context
         .read<AuthController>()
         .apiService
@@ -1377,9 +2145,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         (payload['inventory'] as List<dynamic>? ?? const []).length;
     final audits = (payload['audits'] as List<dynamic>? ?? const []).length;
 
-    if (!mounted) return;
+    if (!mounted) return false;
 
-    await showDialog<void>(
+    final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Deleted Backup ${data['reference_code'] ?? '-'}'),
@@ -1427,11 +2195,14 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'delete'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            icon: const Icon(Icons.delete_forever, size: 16),
+            label: const Text('Delete Permanently'),
+          ),
           ElevatedButton.icon(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              await _restoreDeletedBackup(backupId);
-            },
+            onPressed: () => Navigator.pop(dialogContext, 'restore'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
@@ -1440,12 +2211,26 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
             label: const Text('Return to Case List'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () => Navigator.pop(dialogContext, 'close'),
             child: const Text('Close'),
           ),
         ],
       ),
     );
+
+    if (action == 'restore') {
+      await _restoreDeletedBackup(backupId);
+      return true;
+    }
+
+    if (action == 'delete') {
+      return _permanentlyDeleteDeletedBackup(
+        backupId,
+        '${data['reference_code'] ?? 'Item'}',
+      );
+    }
+
+    return false;
   }
 
   Future<void> _showDeletedBackupsBrowser() async {
@@ -1454,7 +2239,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
 
     await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (browserDialogContext) => AlertDialog(
         title: Text('Deleted Backups (${rows.length})'),
         content: SizedBox(
           width: 920,
@@ -1478,10 +2263,12 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   rows: rows.map((row) {
                     return PortalTableRow(
                       onTap: () async {
-                        Navigator.pop(context);
-                        await _showDeletedBackupDetailsById(
+                        final removed = await _showDeletedBackupDetailsById(
                           (row['id'] as num).toInt(),
                         );
+                        if (!mounted || !removed) return;
+                        Navigator.pop(browserDialogContext);
+                        await _showDeletedBackupsBrowser();
                       },
                       cells: [
                         Text('${row['reference_code'] ?? '-'}'),
@@ -1498,7 +2285,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(browserDialogContext),
             child: const Text('Close'),
           ),
         ],
@@ -1599,6 +2386,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       'ESCALATED',
       'ARCHIVED',
     }.contains(status);
+    final canEdit =
+        !const {'RESOLVED', 'ARCHIVED'}.contains(status) &&
+        !claims.any((claim) => '${claim['status'] ?? ''}' != 'REJECTED');
     final canDelete = context.read<AuthController>().role == 'ADMIN';
     final currentMatchedPersonId = data['matched_person_id'] is num
         ? (data['matched_person_id'] as num).toInt()
@@ -1706,6 +2496,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                             'Matched Lost Report',
                             '${data['matched_lost_reference'] ?? '-'}',
                           ),
+                          if ('${data['matched_lost_name_warning'] ?? ''}'
+                              .trim()
+                              .isNotEmpty)
+                            MapEntry(
+                              'Match Review',
+                              '${data['matched_lost_name_warning']}',
+                            ),
                           MapEntry(
                             'Matched Person',
                             '${data['matched_full_name'] ?? '-'}',
@@ -1893,6 +2690,37 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
+                    onPressed: canEdit
+                        ? () async {
+                            final detailNavigator = Navigator.of(context);
+                            final messenger = ScaffoldMessenger.of(
+                              this.context,
+                            );
+                            detailNavigator.pop();
+                            await Future<void>.delayed(Duration.zero);
+                            if (!mounted) return;
+                            final updated = await _showEditRecordDialog(
+                              isFoundCase: true,
+                              recordId: item.id,
+                              data: data,
+                            );
+                            if (!mounted || !updated) return;
+                            await _load();
+                            if (!mounted) return;
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Case updated and resubmitted for matching.',
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Edit & Resubmit'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
                     onPressed: () => _printCaseDetails(data, latestClaim),
                     icon: const Icon(Icons.print_outlined, size: 16),
                     label: const Text('Print'),
@@ -2045,7 +2873,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       ),
                       isDense: true,
                     ),
-                    items: _statusOptions
+                    items: _foundStatusOptions
                         .map(
                           (value) => DropdownMenuItem(
                             value: value,
@@ -2450,6 +3278,119 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     noteCtrl.dispose();
   }
 
+  Future<void> _showLostCaseDetails(Map<String, dynamic> item) async {
+    final api = context.read<AuthController>().apiService.client;
+    final res = await api.get<Map<String, dynamic>>(
+      '/lost-cases/${item['id']}',
+    );
+    final data = res.data ?? item;
+    if (!mounted) return;
+
+    final status = '${data['status'] ?? 'OPEN'}';
+    final canEdit = !const {'RESOLVED', 'ARCHIVED'}.contains(status);
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Lost Report ${data['reference_code'] ?? '-'}'),
+        content: SizedBox(
+          width: 620,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if ((data['photo_path']?.toString().isNotEmpty ?? false)) ...[
+                  _adminCasePhotoPreview(
+                    context,
+                    data['photo_path']?.toString(),
+                    height: 170,
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                _caseDetailTable([
+                  MapEntry('Reference', '${data['reference_code'] ?? '-'}'),
+                  MapEntry('Title', '${data['title'] ?? '-'}'),
+                  MapEntry(
+                    'Category',
+                    _adminFormatLabel('${data['category'] ?? '-'}'),
+                  ),
+                  MapEntry(
+                    'Item Type',
+                    _adminFormatLabel('${data['item_type'] ?? '-'}'),
+                  ),
+                  MapEntry('Status', status),
+                  MapEntry(
+                    'Location',
+                    '${data['district'] ?? '-'} / ${data['sector'] ?? '-'}',
+                  ),
+                  MapEntry(
+                    'Lost Date',
+                    _dateLabel(data['lost_date']?.toString()),
+                  ),
+                  MapEntry('Reporter', '${data['reporter_name'] ?? '-'}'),
+                  MapEntry('Phone', '${data['reporter_phone'] ?? '-'}'),
+                  MapEntry('Email', '${data['reporter_email'] ?? '-'}'),
+                  MapEntry('Document', '${data['document_number'] ?? '-'}'),
+                  MapEntry(
+                    'Matched Found Case',
+                    '${data['matched_found_reference'] ?? '-'}',
+                  ),
+                  if ('${data['matched_found_name_warning'] ?? ''}'
+                      .trim()
+                      .isNotEmpty)
+                    MapEntry(
+                      'Match Review',
+                      '${data['matched_found_name_warning']}',
+                    ),
+                  MapEntry('Description', '${data['description'] ?? '-'}'),
+                ]),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+          ElevatedButton.icon(
+            onPressed: canEdit
+                ? () async {
+                    final detailNavigator = Navigator.of(dialogContext);
+                    final messenger = ScaffoldMessenger.of(this.context);
+                    detailNavigator.pop();
+                    await Future<void>.delayed(Duration.zero);
+                    if (!mounted) return;
+                    final updated = await _showEditRecordDialog(
+                      isFoundCase: false,
+                      recordId: (data['id'] as num).toInt(),
+                      data: data,
+                    );
+                    if (!mounted || !updated) return;
+                    await _load();
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Lost report updated and resubmitted for matching.',
+                        ),
+                      ),
+                    );
+                  }
+                : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit & Resubmit'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _runCaseAction({
     required Future<Response<dynamic>> Function() action,
     required String successMessage,
@@ -2482,9 +3423,111 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         final compact = _adminUseCompactScroll(constraints);
         final tableHeight = compact
             ? 320.0
-            : _adminViewportTableHeight(constraints, reservedHeight: 190);
-        final content = Column(
+            : _adminViewportTableHeight(constraints, reservedHeight: 220);
+        final table = _caseMode == 'FOUND'
+            ? PortalDataTable(
+                minWidth: 1240,
+                columns: const [
+                  PortalTableColumn(label: 'Reference'),
+                  PortalTableColumn(label: 'Title'),
+                  PortalTableColumn(label: 'Item Type'),
+                  PortalTableColumn(label: 'District'),
+                  PortalTableColumn(label: 'Sector'),
+                  PortalTableColumn(label: 'People'),
+                  PortalTableColumn(label: 'Status'),
+                ],
+                rows: _cases.map((c) {
+                  return PortalTableRow(
+                    onTap: () => _showCaseDetails(c),
+                    cells: [
+                      Text(c.referenceCode),
+                      Text(c.title, overflow: TextOverflow.ellipsis),
+                      Text(_adminFormatLabel(c.itemType)),
+                      Text(c.district),
+                      Text(c.sector),
+                      _peopleSummaryCell(
+                        status: c.status,
+                        finder: c.finderDetails,
+                        claim: c.latestClaimDetails,
+                        notified: c.lastNotifiedDetails,
+                        resolved: c.resolutionDetails,
+                      ),
+                      _matchStatusCell(
+                        c.status,
+                        warning: c.matchedLostNameWarning,
+                      ),
+                    ],
+                  );
+                }).toList(),
+                emptyLabel: 'No cases match the current filters.',
+              )
+            : PortalDataTable(
+                minWidth: 1120,
+                columns: const [
+                  PortalTableColumn(label: 'Reference'),
+                  PortalTableColumn(label: 'Title'),
+                  PortalTableColumn(label: 'Item Type'),
+                  PortalTableColumn(label: 'District'),
+                  PortalTableColumn(label: 'Reporter'),
+                  PortalTableColumn(label: 'Matched Found Case'),
+                  PortalTableColumn(label: 'Status'),
+                ],
+                rows: _lostCases.map((item) {
+                  return PortalTableRow(
+                    onTap: () => _showLostCaseDetails(item),
+                    cells: [
+                      Text('${item['reference_code'] ?? '-'}'),
+                      Text(
+                        '${item['title'] ?? '-'}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        _adminFormatLabel('${item['item_type'] ?? '-'}'),
+                      ),
+                      Text('${item['district'] ?? '-'}'),
+                      Text(
+                        '${item['reporter_name'] ?? '-'}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      _matchReferenceCell(
+                        '${item['matched_found_reference'] ?? '-'}',
+                        warning: item['matched_found_name_warning']?.toString(),
+                      ),
+                      _matchStatusCell('${item['status'] ?? 'OPEN'}'),
+                    ],
+                  );
+                }).toList(),
+                emptyLabel: 'No lost reports match the current filters.',
+              );
+        final header = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment<String>(
+                    value: 'FOUND',
+                    icon: Icon(Icons.inventory_2_outlined),
+                    label: Text('Found Cases'),
+                  ),
+                  ButtonSegment<String>(
+                    value: 'LOST',
+                    icon: Icon(Icons.report_problem_outlined),
+                    label: Text('Lost Reports'),
+                  ),
+                ],
+                selected: {_caseMode},
+                onSelectionChanged: (selection) {
+                  setState(() {
+                    _caseMode = selection.first;
+                    _status = null;
+                  });
+                  _load();
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
             Wrap(
               spacing: 10,
               runSpacing: 10,
@@ -2494,7 +3537,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   child: TextField(
                     controller: _searchCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Search case',
+                      labelText: _caseMode == 'FOUND'
+                          ? 'Search case'
+                          : 'Search lost report',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -2515,67 +3560,26 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       ),
                       isDense: true,
                     ),
-                    items: const [
-                      DropdownMenuItem(
+                    items: [
+                      const DropdownMenuItem(
                         value: '',
                         child: Text(
                           'All statuses',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      DropdownMenuItem(
-                        value: 'UNMATCHED',
-                        child: Text(
-                          'Unmatched',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'MATCHED',
-                        child: Text('Matched', overflow: TextOverflow.ellipsis),
-                      ),
-                      DropdownMenuItem(
-                        value: 'NOTIFIED',
-                        child: Text(
-                          'Notified',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'CLAIM_SUBMITTED',
-                        child: Text(
-                          'Claim Submitted',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'READY_FOR_PICKUP',
-                        child: Text(
-                          'Ready for Pickup',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'RESOLVED',
-                        child: Text(
-                          'Resolved',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'ESCALATED',
-                        child: Text(
-                          'Escalated',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'ARCHIVED',
-                        child: Text(
-                          'Archived',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                      ...(_caseMode == 'FOUND'
+                              ? _foundStatusOptions
+                              : _lostStatusOptions)
+                          .map(
+                            (value) => DropdownMenuItem(
+                              value: value,
+                              child: Text(
+                                _adminFormatLabel(value),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
                     ],
                     onChanged: (value) {
                       setState(
@@ -2638,52 +3642,37 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: tableHeight,
-              child: PortalDataTable(
-                minWidth: 1240,
-                columns: const [
-                  PortalTableColumn(label: 'Reference'),
-                  PortalTableColumn(label: 'Title'),
-                  PortalTableColumn(label: 'Item Type'),
-                  PortalTableColumn(label: 'District'),
-                  PortalTableColumn(label: 'Sector'),
-                  PortalTableColumn(label: 'People'),
-                  PortalTableColumn(label: 'Status'),
-                ],
-                rows: _cases.map((c) {
-                  return PortalTableRow(
-                    onTap: () => _showCaseDetails(c),
-                    cells: [
-                      Text(c.referenceCode),
-                      Text(c.title, overflow: TextOverflow.ellipsis),
-                      Text(_adminFormatLabel(c.itemType)),
-                      Text(c.district),
-                      Text(c.sector),
-                      _peopleSummaryCell(
-                        status: c.status,
-                        finder: c.finderDetails,
-                        claim: c.latestClaimDetails,
-                        notified: c.lastNotifiedDetails,
-                        resolved: c.resolutionDetails,
-                      ),
-                      StatusChip(status: c.status),
-                    ],
-                  );
-                }).toList(),
-                emptyLabel: 'No cases match the current filters.',
-              ),
-            ),
           ],
         );
         return _adminCard(
-          title: 'All Cases (${_cases.length})',
+          title: _caseMode == 'FOUND'
+              ? 'All Cases (${_cases.length})'
+              : 'Lost Reports (${_lostCases.length})',
           action: IconButton(
             onPressed: _load,
             icon: const Icon(Icons.refresh, size: 18),
           ),
-          child: compact ? SingleChildScrollView(child: content) : content,
+          child: Expanded(
+            child: compact
+                ? SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        header,
+                        const SizedBox(height: 16),
+                        SizedBox(height: tableHeight, child: table),
+                      ],
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header,
+                      const SizedBox(height: 16),
+                      Expanded(child: table),
+                    ],
+                  ),
+          ),
         );
       },
     );
@@ -3025,6 +4014,62 @@ class _DeletedBackupsPageState extends State<_DeletedBackupsPage> {
     }
   }
 
+  Future<bool> _permanentlyDeleteBackup(Map<String, dynamic> row) async {
+    final reference = '${row['reference_code'] ?? 'Item'}';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Permanently'),
+        content: Text(
+          '$reference will be removed from deleted backups permanently and cannot be restored.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return false;
+    }
+
+    try {
+      final res = await context.read<AuthController>().apiService.client.delete(
+        '/admin/deleted-backups/${row['id']}',
+      );
+      await _load();
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['reference_code'] ?? reference} permanently deleted from backups.',
+          ),
+        ),
+      );
+      return true;
+    } on DioException catch (e) {
+      if (!mounted) return false;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Permanent delete failed')
+          : 'Permanent delete failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg.toString())));
+      return false;
+    }
+  }
+
   Future<void> _showBackupDetails(Map<String, dynamic> row) async {
     final res = await context
         .read<AuthController>()
@@ -3043,7 +4088,7 @@ class _DeletedBackupsPageState extends State<_DeletedBackupsPage> {
 
     if (!mounted) return;
 
-    await showDialog<void>(
+    final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Deleted Backup ${data['reference_code'] ?? '-'}'),
@@ -3091,11 +4136,14 @@ class _DeletedBackupsPageState extends State<_DeletedBackupsPage> {
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'delete'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            icon: const Icon(Icons.delete_forever, size: 16),
+            label: const Text('Delete Permanently'),
+          ),
           ElevatedButton.icon(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              await _restoreDeletedBackup(row);
-            },
+            onPressed: () => Navigator.pop(dialogContext, 'restore'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
@@ -3104,12 +4152,21 @@ class _DeletedBackupsPageState extends State<_DeletedBackupsPage> {
             label: const Text('Return to Case List'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () => Navigator.pop(dialogContext, 'close'),
             child: const Text('Close'),
           ),
         ],
       ),
     );
+
+    if (action == 'restore') {
+      await _restoreDeletedBackup(row);
+      return;
+    }
+
+    if (action == 'delete') {
+      await _permanentlyDeleteBackup(row);
+    }
   }
 
   @override
@@ -3483,6 +4540,18 @@ class _ReportsPage extends StatefulWidget {
 }
 
 class _ReportsPageState extends State<_ReportsPage> {
+  static const List<String> _reportStatuses = [
+    'UNMATCHED',
+    'MATCHED',
+    'NOTIFIED',
+    'CLAIM_SUBMITTED',
+    'VERIFIED',
+    'READY_FOR_PICKUP',
+    'RESOLVED',
+    'ESCALATED',
+    'ARCHIVED',
+  ];
+
   bool _loading = true;
   List<Map<String, dynamic>> _statusReport = const [];
   Map<String, dynamic>? _resolution;
@@ -3504,12 +4573,176 @@ class _ReportsPageState extends State<_ReportsPage> {
       api.get<Map<String, dynamic>>('/reports/resolution-time'),
     ]);
     setState(() {
-      _statusReport = ((results[0].data?['results'] ?? []) as List)
+      final rawRows = ((results[0].data?['results'] ?? []) as List)
           .map((e) => e as Map<String, dynamic>)
+          .toList();
+      final countsByStatus = <String, int>{
+        for (final row in rawRows)
+          '${row['label'] ?? 'UNKNOWN'}': (row['count'] as num?)?.toInt() ?? 0,
+      };
+      _statusReport = _reportStatuses
+          .map(
+            (status) => {
+              'label': status,
+              'count': countsByStatus[status] ?? 0,
+            },
+          )
           .toList();
       _resolution = results[1].data;
       _loading = false;
     });
+  }
+
+  String _reportDateTimeLabel(String? rawDate) {
+    if (rawDate == null || rawDate.isEmpty) return '-';
+    final parsed = DateTime.tryParse(rawDate);
+    if (parsed == null) return rawDate;
+    final local = parsed.toLocal();
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
+  }
+
+  Map<String, dynamic>? _reportSnapshot(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw;
+    }
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    return null;
+  }
+
+  String _reportSnapshotName(Map<String, dynamic>? snapshot) {
+    if (snapshot == null) {
+      return '-';
+    }
+    return '${snapshot['name'] ?? snapshot['claimer_name'] ?? snapshot['reporter_name'] ?? snapshot['full_name'] ?? snapshot['recipient'] ?? '-'}';
+  }
+
+  String _reportPeopleSummary(Map<String, dynamic> row) {
+    final status = '${row['status'] ?? ''}'.toUpperCase();
+    Map<String, dynamic>? snapshot = _reportSnapshot(row['finder_details']);
+    var label = 'Found';
+
+    switch (status) {
+      case 'RESOLVED':
+        snapshot = _reportSnapshot(row['resolution_details']);
+        label = 'Resolved';
+        break;
+      case 'NOTIFIED':
+        snapshot = _reportSnapshot(row['last_notified_details']);
+        label = 'Notified';
+        break;
+      case 'CLAIM_SUBMITTED':
+      case 'VERIFIED':
+      case 'READY_FOR_PICKUP':
+      case 'ESCALATED':
+        snapshot = _reportSnapshot(row['latest_claim_details']);
+        label = 'Claimed';
+        break;
+      default:
+        break;
+    }
+
+    return '$label: ${_reportSnapshotName(snapshot)}';
+  }
+
+  Future<void> _showStatusReportDetails(String status) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final res = await api.get<Map<String, dynamic>>(
+        '/cases',
+        queryParameters: {
+          'status': status,
+          'pageSize': 500,
+        },
+      );
+      final rows = (((res.data?['data']) as List?) ?? const [])
+          .map((entry) => entry as Map<String, dynamic>)
+          .toList();
+
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('${_adminFormatLabel(status)} Cases (${rows.length})'),
+          content: SizedBox(
+            width: 1180,
+            height: 560,
+            child: rows.isEmpty
+                ? Center(
+                    child: Text(
+                      'No cases are currently in this status.',
+                      style: TextStyle(color: Colors.grey[600]),
+                    ),
+                  )
+                : PortalDataTable(
+                    minWidth: 1500,
+                    columns: const [
+                      PortalTableColumn(label: 'Reference'),
+                      PortalTableColumn(label: 'Title'),
+                      PortalTableColumn(label: 'Item Type'),
+                      PortalTableColumn(label: 'District'),
+                      PortalTableColumn(label: 'Sector'),
+                      PortalTableColumn(label: 'People'),
+                      PortalTableColumn(label: 'Pickup Point'),
+                      PortalTableColumn(label: 'Created'),
+                      PortalTableColumn(label: 'Created By'),
+                      PortalTableColumn(label: 'Document'),
+                    ],
+                    rows: rows.map((row) {
+                      return PortalTableRow(
+                        cells: [
+                          Text('${row['reference_code'] ?? '-'}'),
+                          Text(
+                            '${row['title'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            _adminFormatLabel('${row['item_type'] ?? '-'}'),
+                          ),
+                          Text('${row['district'] ?? '-'}'),
+                          Text('${row['sector'] ?? '-'}'),
+                          Text(
+                            _reportPeopleSummary(row),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '${row['pickup_point_name'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(_reportDateTimeLabel(row['created_at']?.toString())),
+                          Text(
+                            '${row['created_by_name'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text('${row['document_number'] ?? '-'}'),
+                        ],
+                      );
+                    }).toList(),
+                    emptyLabel: 'No cases are currently in this status.',
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load status report')
+          : 'Failed to load status report';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
   }
 
   @override
@@ -3531,6 +4764,9 @@ class _ReportsPageState extends State<_ReportsPage> {
             ],
             rows: _statusReport.map((r) {
               return PortalTableRow(
+                onTap: () => _showStatusReportDetails(
+                  '${r['label'] ?? 'UNKNOWN'}',
+                ),
                 cells: [
                   StatusChip(status: r['label']?.toString() ?? '–'),
                   Text(r['count'].toString()),
@@ -3881,10 +5117,6 @@ class _UserManagementPage extends StatefulWidget {
 class _UserManagementPageState extends State<_UserManagementPage> {
   bool _loading = true;
   List<Map<String, dynamic>> _users = const [];
-  final _email = TextEditingController();
-  final _fullName = TextEditingController();
-  final _password = TextEditingController(text: 'Passw0rd!');
-  String _role = 'STAFF';
 
   @override
   void initState() {
@@ -3907,193 +5139,446 @@ class _UserManagementPageState extends State<_UserManagementPage> {
     });
   }
 
-  Future<void> _create() async {
-    await context.read<AuthController>().apiService.client.post(
-      '/admin/users',
-      data: {
-        'full_name': _fullName.text.trim(),
-        'email': _email.text.trim(),
-        'password': _password.text,
-        'role': _role,
-      },
-    );
-    _email.clear();
-    _fullName.clear();
-    _load();
+  String _userDateTimeLabel(String? rawDate) {
+    if (rawDate == null || rawDate.isEmpty) return '-';
+    final parsed = DateTime.tryParse(rawDate);
+    if (parsed == null) return rawDate;
+    final local = parsed.toLocal();
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
   }
 
-  Future<void> _deactivate(int id) async {
-    await context.read<AuthController>().apiService.client.delete(
-      '/admin/users/$id',
+  Future<void> _showUserFormDialog({Map<String, dynamic>? user}) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final formKey = GlobalKey<FormState>();
+    final fullNameCtrl = TextEditingController(text: '${user?['full_name'] ?? ''}');
+    final emailCtrl = TextEditingController(text: '${user?['email'] ?? ''}');
+    final passwordCtrl = TextEditingController();
+    var role = '${user?['role'] ?? 'STAFF'}';
+    final districtOptions = kRwandaDistricts.keys.toSet().toList()..sort();
+    final storedDistrict = '${user?['district'] ?? ''}'.trim();
+    var district = districtOptions.contains(storedDistrict) ? storedDistrict : '';
+    var saving = false;
+    final isEditing = user != null;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setModalState) => AlertDialog(
+          title: Text(isEditing ? 'Edit User' : 'Create User'),
+          content: SizedBox(
+            width: 520,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: fullNameCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(
+                        labelText: 'Full Name',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      validator: (value) => (value == null || value.trim().isEmpty)
+                          ? 'Full name is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: emailCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(
+                        labelText: 'Email',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      validator: (value) => (value == null || value.trim().isEmpty)
+                          ? 'Email is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: passwordCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(
+                        labelText: isEditing
+                            ? 'New Password (optional)'
+                            : 'Password',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      validator: (value) {
+                        if (!isEditing && (value == null || value.trim().isEmpty)) {
+                          return 'Password is required';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: role,
+                      decoration: InputDecoration(
+                        labelText: 'Role',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'STAFF', child: Text('STAFF')),
+                        DropdownMenuItem(
+                          value: 'SUPERVISOR',
+                          child: Text('SUPERVISOR'),
+                        ),
+                        DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN')),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setModalState(() => role = value);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: district,
+                      decoration: InputDecoration(
+                        labelText: 'District',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        isDense: true,
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('No district'),
+                        ),
+                        ...districtOptions.map(
+                          (entry) => DropdownMenuItem(
+                            value: entry,
+                            child: Text(entry, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (value) => setModalState(
+                                () => district = value ?? '',
+                              ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) {
+                        return;
+                      }
+                      setModalState(() => saving = true);
+                      try {
+                        final payload = {
+                          'full_name': fullNameCtrl.text.trim(),
+                          'email': emailCtrl.text.trim(),
+                          'role': role,
+                          'district': district.isEmpty ? null : district,
+                          if (passwordCtrl.text.trim().isNotEmpty)
+                            'password': passwordCtrl.text.trim(),
+                        };
+
+                        if (isEditing) {
+                          await api.patch(
+                            '/admin/users/${user['id']}',
+                            data: payload,
+                          );
+                        } else {
+                          await api.post('/admin/users', data: payload);
+                        }
+
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext, true);
+                        }
+                      } on DioException catch (e) {
+                        final msg = (e.response?.data is Map)
+                            ? (e.response!.data['message'] ?? 'Save failed')
+                            : 'Save failed';
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(content: Text(msg.toString())),
+                          );
+                        }
+                        setModalState(() => saving = false);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(isEditing ? 'Save Changes' : 'Create User'),
+            ),
+          ],
+        ),
+      ),
     );
-    _load();
+
+    fullNameCtrl.dispose();
+    emailCtrl.dispose();
+    passwordCtrl.dispose();
+
+    if (saved == true) {
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isEditing ? 'User updated.' : 'User created.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteUser(Map<String, dynamic> user) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete User'),
+        content: Text(
+          '${user['full_name'] ?? 'This user'} will be permanently deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    try {
+      await api.delete('/admin/users/${user['id']}');
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${user['full_name'] ?? 'User'} deleted.'),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Delete failed')
+          : 'Delete failed';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _showUserDetails(Map<String, dynamic> user) async {
+    final currentUserId = context.read<AuthController>().user?.id;
+    final activeAdminCount = _users.where((entry) {
+      return '${entry['role'] ?? ''}'.toUpperCase() == 'ADMIN' &&
+          entry['is_active'] == true;
+    }).length;
+    final isSelectedUserAdmin = '${user['role'] ?? ''}'.toUpperCase() == 'ADMIN';
+    final isSelectedUserActive = user['is_active'] == true;
+    final isCurrentUser = user['id'] == currentUserId;
+    final canDeleteUser =
+        !isCurrentUser &&
+        !(isSelectedUserAdmin && isSelectedUserActive && activeAdminCount <= 1);
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${user['full_name'] ?? 'User'}'),
+        content: SizedBox(
+          width: 540,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _statTile('Full Name', '${user['full_name'] ?? '-'}'),
+                _statTile('Email', '${user['email'] ?? '-'}'),
+                _statTile('Role', '${user['role'] ?? '-'}'),
+                _statTile('District', '${user['district'] ?? '-'}'),
+                _statTile(
+                  'Status',
+                  user['is_active'] == true ? 'Active' : 'Inactive',
+                ),
+                _statTile('User ID', '${user['id'] ?? '-'}'),
+                _statTile(
+                  'Created',
+                  _userDateTimeLabel(user['created_at']?.toString()),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (canDeleteUser)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'delete'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              icon: const Icon(Icons.delete_forever, size: 16),
+              label: const Text('Delete'),
+            ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'edit'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit'),
+            ),
+          if (!canDeleteUser)
+            Text(
+              isCurrentUser
+                  ? 'Current user cannot be deleted'
+                  : 'Last active admin cannot be deleted',
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'close'),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == 'edit') {
+      await _showUserFormDialog(user: user);
+      return;
+    }
+
+    if (action == 'delete') {
+      await _deleteUser(user);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final isWide = constraints.maxWidth > 600;
-        final form = _adminCard(
-          title: 'Create User',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        final compact = _adminUseCompactScroll(constraints);
+        final userListHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 120);
+        final userList = _adminCard(
+          title: 'All Users (${_users.length})',
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: _fullName,
-                decoration: InputDecoration(
-                  labelText: 'Full Name',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _email,
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _password,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _role,
-                decoration: InputDecoration(
-                  labelText: 'Role',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  isDense: true,
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'STAFF',
-                    child: Text('STAFF', overflow: TextOverflow.ellipsis),
-                  ),
-                  DropdownMenuItem(
-                    value: 'SUPERVISOR',
-                    child: Text('SUPERVISOR', overflow: TextOverflow.ellipsis),
-                  ),
-                  DropdownMenuItem(
-                    value: 'ADMIN',
-                    child: Text('ADMIN', overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _role = v);
-                },
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton(
-                onPressed: _create,
+              ElevatedButton.icon(
+                onPressed: () => _showUserFormDialog(),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  elevation: 0,
                 ),
-                child: const Text('Create User'),
+                icon: const Icon(Icons.person_add_alt_1, size: 16),
+                label: const Text('Create User'),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
               ),
             ],
-          ),
-        );
-        final userList = _adminCard(
-          title: 'All Users (${_users.length})',
-          action: IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh, size: 18),
           ),
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : SizedBox(
-                  height: 400,
-                  child: ListView.separated(
-                    itemCount: _users.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final u = _users[i];
-                      return HoverListTile(
-                        dense: true,
-                        leading: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: AppColors.lightBlueFill,
-                          child: Text(
-                            u['full_name']
-                                    ?.toString()
-                                    .substring(0, 1)
-                                    .toUpperCase() ??
-                                '?',
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
+                  height: userListHeight,
+                  child: PortalDataTable(
+                    minWidth: 980,
+                    columns: const [
+                      PortalTableColumn(label: 'Full Name'),
+                      PortalTableColumn(label: 'Email'),
+                      PortalTableColumn(label: 'Role'),
+                      PortalTableColumn(label: 'District'),
+                      PortalTableColumn(label: 'Status'),
+                      PortalTableColumn(label: 'Created'),
+                    ],
+                    rows: _users.map((u) {
+                      return PortalTableRow(
+                        onTap: () => _showUserDetails(u),
+                        cells: [
+                          Text(
+                            '${u['full_name'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        title: Text(
-                          '${u['full_name']} • ${u['role']}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        subtitle: Text(
-                          u['email']?.toString() ?? '–',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
+                          Text(
+                            '${u['email'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        trailing: (u['is_active'] == true)
-                            ? TextButton(
-                                onPressed: () => _deactivate(u['id'] as int),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Colors.red,
-                                ),
-                                child: const Text(
-                                  'Deactivate',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              )
-                            : const Text(
-                                'Inactive',
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 12,
-                                ),
-                              ),
+                          Text('${u['role'] ?? '-'}'),
+                          Text(
+                            '${u['district'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(u['is_active'] == true ? 'Active' : 'Inactive'),
+                          Text(_userDateTimeLabel(u['created_at']?.toString())),
+                        ],
                       );
-                    },
+                    }).toList(),
+                    emptyLabel: 'No users found.',
                   ),
                 ),
         );
 
-        if (isWide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 280, child: form),
-              const SizedBox(width: 16),
-              Expanded(child: userList),
-            ],
-          );
-        }
-        return Column(children: [form, const SizedBox(height: 16), userList]);
+        return userList;
       },
     );
   }
@@ -4111,6 +5596,9 @@ class _RegistryManagementPage extends StatefulWidget {
 class _RegistryManagementPageState extends State<_RegistryManagementPage> {
   bool _loading = true;
   List<Map<String, dynamic>> _rows = const [];
+  final _searchCtrl = TextEditingController();
+  String? _documentType;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -4118,27 +5606,272 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final res = await context
-        .read<AuthController>()
-        .apiService
-        .client
-        .get<Map<String, dynamic>>(
-          '/admin/registry',
-          queryParameters: {'pageSize': 200},
-        );
     setState(() {
-      _rows = ((res.data?['data'] ?? []) as List)
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
-      _loading = false;
+      _loading = true;
+      _errorMessage = null;
     });
+    final query = _searchCtrl.text.trim();
+    try {
+      final res = await context
+          .read<AuthController>()
+          .apiService
+          .client
+          .get<Map<String, dynamic>>(
+            '/admin/registry',
+            queryParameters: {
+              'pageSize': 200,
+              if (query.isNotEmpty) 'q': query,
+              if (_documentType != null) 'document_type': _documentType,
+            },
+          );
+      if (!mounted) return;
+      setState(() {
+        _rows = ((res.data?['data'] ?? []) as List)
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+        _loading = false;
+        _errorMessage = null;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load registry')
+          : 'Failed to load registry';
+      setState(() {
+        _loading = false;
+        _errorMessage = msg.toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg.toString())),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorMessage = 'Failed to load registry';
+      });
+    }
+  }
+
+  Future<void> _editRegistryEntry(Map<String, dynamic> row) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final formKey = GlobalKey<FormState>();
+    final documentNumberCtrl = TextEditingController(
+      text: '${row['document_number'] ?? ''}',
+    );
+    final fullNameCtrl = TextEditingController(text: '${row['full_name'] ?? ''}');
+    final phoneCtrl = TextEditingController(text: '${row['phone'] ?? ''}');
+    final emailCtrl = TextEditingController(text: '${row['email'] ?? ''}');
+    var documentType = '${row['document_type'] ?? 'NATIONAL_ID'}';
+    var saving = false;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setModalState) => AlertDialog(
+            title: const Text('Edit Registry Entry'),
+            content: SizedBox(
+              width: 520,
+              child: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue: documentType,
+                        decoration: InputDecoration(
+                          labelText: 'Document Type',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'NATIONAL_ID',
+                            child: Text('NATIONAL_ID'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'PASSPORT',
+                            child: Text('PASSPORT'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'DRIVING_LICENCE',
+                            child: Text('DRIVING_LICENCE'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'BANK_CARD',
+                            child: Text('BANK_CARD'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'STUDENT_CARD',
+                            child: Text('STUDENT_CARD'),
+                          ),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  setModalState(() => documentType = value);
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: documentNumberCtrl,
+                        enabled: !saving,
+                        decoration: InputDecoration(
+                          labelText: 'Document Number',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                        validator: (value) => (value == null || value.trim().isEmpty)
+                            ? 'Document number is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: fullNameCtrl,
+                        enabled: !saving,
+                        decoration: InputDecoration(
+                          labelText: 'Full Name',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                        validator: (value) => (value == null || value.trim().isEmpty)
+                            ? 'Full name is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: phoneCtrl,
+                        enabled: !saving,
+                        decoration: InputDecoration(
+                          labelText: 'Phone',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                        validator: (value) => (value == null || value.trim().isEmpty)
+                            ? 'Phone is required'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: emailCtrl,
+                        enabled: !saving,
+                        decoration: InputDecoration(
+                          labelText: 'Email',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) {
+                          return;
+                        }
+                        setModalState(() => saving = true);
+                        try {
+                          await api.patch(
+                            '/admin/registry/${row['id']}',
+                            data: {
+                              'document_number': documentNumberCtrl.text.trim(),
+                              'document_type': documentType,
+                              'full_name': fullNameCtrl.text.trim(),
+                              'phone': phoneCtrl.text.trim(),
+                              'email': emailCtrl.text.trim().isEmpty
+                                  ? null
+                                  : emailCtrl.text.trim(),
+                            },
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext, true);
+                          }
+                        } on DioException catch (e) {
+                          final msg = (e.response?.data is Map)
+                              ? (e.response!.data['message'] ?? 'Update failed')
+                              : 'Update failed';
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              SnackBar(content: Text(msg.toString())),
+                            );
+                          }
+                          setModalState(() => saving = false);
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save Changes'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    documentNumberCtrl.dispose();
+    fullNameCtrl.dispose();
+    phoneCtrl.dispose();
+    emailCtrl.dispose();
+
+    if (updated == true) {
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Registry entry updated.')),
+      );
+    }
   }
 
   Future<void> _showRegistryDetails(Map<String, dynamic> row) async {
-    await showDialog<void>(
+    final role = context.read<AuthController>().role;
+    final canEdit = role == 'ADMIN';
+    final canDelete = role == 'ADMIN';
+    final action = await showDialog<String>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('${row['full_name'] ?? 'Registry Entry'}'),
         content: SizedBox(
           width: 520,
@@ -4156,24 +5889,235 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
           ),
         ),
         actions: [
+          if (canEdit)
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'edit'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit'),
+            ),
+          if (canDelete)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'delete'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              icon: const Icon(Icons.delete_forever, size: 16),
+              label: const Text('Delete'),
+            ),
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext, 'close'),
             child: const Text('Close'),
           ),
         ],
       ),
     );
+
+    if (action == 'edit') {
+      await _editRegistryEntry(row);
+      return;
+    }
+
+    if (action == 'delete') {
+      await _deleteRegistryEntry(row);
+    }
+  }
+
+  Future<void> _deleteRegistryEntry(Map<String, dynamic> row) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Registry Entry'),
+        content: Text(
+          '${row['full_name'] ?? 'This person'} will be permanently removed from the registry.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete Permanently'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
+    try {
+      final res = await api.delete(
+        '/admin/registry/${row['id']}',
+      );
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${res.data?['full_name'] ?? row['full_name'] ?? 'Registry entry'} deleted permanently.',
+          ),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Delete failed')
+          : 'Delete failed';
+      messenger.showSnackBar(
+        SnackBar(content: Text(msg.toString())),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = _adminUseCompactScroll(constraints);
         final tableHeight = compact
             ? 320.0
-            : _adminViewportTableHeight(constraints, reservedHeight: 100);
+            : _adminViewportTableHeight(constraints, reservedHeight: 190);
+        final tableBody = _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _errorMessage != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline, color: Colors.red, size: 28),
+                      const SizedBox(height: 10),
+                      Text(
+                        _errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey[800]),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : PortalDataTable(
+                minWidth: 980,
+                columns: const [
+                  PortalTableColumn(label: 'Full Name'),
+                  PortalTableColumn(label: 'Type'),
+                  PortalTableColumn(label: 'Document Number'),
+                  PortalTableColumn(label: 'Phone'),
+                  PortalTableColumn(label: 'Email'),
+                  PortalTableColumn(label: 'Source'),
+                ],
+                rows: _rows.map((r) {
+                  return PortalTableRow(
+                    onTap: () => _showRegistryDetails(r),
+                    cells: [
+                      Text('${r['full_name'] ?? '-'}'),
+                      Text('${r['document_type'] ?? '-'}'),
+                      Text('${r['document_number'] ?? '-'}'),
+                      Text('${r['phone'] ?? '-'}'),
+                      Text('${r['email'] ?? '-'}'),
+                      Text('${r['source'] ?? '-'}'),
+                    ],
+                  );
+                }).toList(),
+                emptyLabel: 'No registry entries found.',
+              );
+        final header = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Search by name, number, phone or email',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: _searchCtrl.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                _load();
+                              },
+                              icon: const Icon(Icons.close, size: 18),
+                            ),
+                    ),
+                    onSubmitted: (_) => _load(),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                SizedBox(
+                  width: 220,
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _documentType ?? '',
+                    decoration: InputDecoration(
+                      labelText: 'Document Type',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      isDense: true,
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All document types'),
+                      ),
+                      ...const [
+                        'NATIONAL_ID',
+                        'PASSPORT',
+                        'DRIVING_LICENCE',
+                        'BANK_CARD',
+                        'STUDENT_CARD',
+                      ].map(
+                        (entry) => DropdownMenuItem(
+                          value: entry,
+                          child: Text(entry, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(
+                        () => _documentType =
+                            (value == null || value.isEmpty) ? null : value,
+                      );
+                      _load();
+                    },
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _load,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.search),
+                  label: const Text('Search'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+        );
         return _adminCard(
           title: 'Registry (${_rows.length})',
           action: IconButton(
@@ -4182,60 +6126,23 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
           ),
           child: compact
               ? SingleChildScrollView(
-                  child: SizedBox(
-                    height: tableHeight,
-                    child: PortalDataTable(
-                      minWidth: 980,
-                      columns: const [
-                        PortalTableColumn(label: 'Full Name'),
-                        PortalTableColumn(label: 'Type'),
-                        PortalTableColumn(label: 'Document Number'),
-                        PortalTableColumn(label: 'Phone'),
-                        PortalTableColumn(label: 'Email'),
-                        PortalTableColumn(label: 'Source'),
-                      ],
-                      rows: _rows.map((r) {
-                        return PortalTableRow(
-                          onTap: () => _showRegistryDetails(r),
-                          cells: [
-                            Text('${r['full_name'] ?? '-'}'),
-                            Text('${r['document_type'] ?? '-'}'),
-                            Text('${r['document_number'] ?? '-'}'),
-                            Text('${r['phone'] ?? '-'}'),
-                            Text('${r['email'] ?? '-'}'),
-                            Text('${r['source'] ?? '-'}'),
-                          ],
-                        );
-                      }).toList(),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header,
+                      SizedBox(
+                        height: tableHeight,
+                        child: tableBody,
+                      ),
+                    ],
                   ),
                 )
-              : SizedBox(
-                  height: tableHeight,
-                  child: PortalDataTable(
-                    minWidth: 980,
-                    columns: const [
-                      PortalTableColumn(label: 'Full Name'),
-                      PortalTableColumn(label: 'Type'),
-                      PortalTableColumn(label: 'Document Number'),
-                      PortalTableColumn(label: 'Phone'),
-                      PortalTableColumn(label: 'Email'),
-                      PortalTableColumn(label: 'Source'),
-                    ],
-                    rows: _rows.map((r) {
-                      return PortalTableRow(
-                        onTap: () => _showRegistryDetails(r),
-                        cells: [
-                          Text('${r['full_name'] ?? '-'}'),
-                          Text('${r['document_type'] ?? '-'}'),
-                          Text('${r['document_number'] ?? '-'}'),
-                          Text('${r['phone'] ?? '-'}'),
-                          Text('${r['email'] ?? '-'}'),
-                          Text('${r['source'] ?? '-'}'),
-                        ],
-                      );
-                    }).toList(),
-                  ),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    header,
+                    SizedBox(height: tableHeight, child: tableBody),
+                  ],
                 ),
         );
       },
@@ -4255,23 +6162,48 @@ class _AuditLogPageState extends State<_AuditLogPage> {
   final _caseIdCtrl = TextEditingController();
   bool _loading = false;
   List<Map<String, dynamic>> _logs = const [];
+  String? _caseReference;
+  String? _caseTitle;
+  String? _searchError;
+
+  String _formatAuditDetails(dynamic value) {
+    if (value == null) {
+      return '-';
+    }
+    if (value is Map || value is List) {
+      final text = const JsonEncoder.withIndent('  ').convert(value);
+      return text.trim().isEmpty ? '-' : text;
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? '-' : text;
+  }
 
   Future<void> _search() async {
-    if (_caseIdCtrl.text.trim().isEmpty) return;
+    final query = _caseIdCtrl.text.trim();
+    if (query.isEmpty) return;
     setState(() => _loading = true);
+    final api = context.read<AuthController>().apiService.client;
     try {
-      final res = await context
-          .read<AuthController>()
-          .apiService
-          .client
-          .get<List<dynamic>>('/cases/${_caseIdCtrl.text.trim()}/audit');
+      final res = await api.get<Map<String, dynamic>>('/cases/$query/audit');
+      final caseData = res.data?['case'] as Map<String, dynamic>?;
       setState(() {
-        _logs = ((res.data ?? []) as List)
+        _caseReference = caseData?['reference_code']?.toString();
+        _caseTitle = caseData?['title']?.toString();
+        _searchError = null;
+        _logs = (((res.data?['logs']) as List?) ?? const [])
             .map((e) => e as Map<String, dynamic>)
             .toList();
       });
-    } on DioException {
-      setState(() => _logs = const []);
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'No logs found.')
+          : 'No logs found.';
+      setState(() {
+        _caseReference = null;
+        _caseTitle = null;
+        _logs = const [];
+        _searchError = msg.toString();
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -4284,8 +6216,8 @@ class _AuditLogPageState extends State<_AuditLogPage> {
         final compact = _adminUseCompactScroll(constraints);
         final listHeight = compact
             ? 300.0
-            : _adminViewportTableHeight(constraints, reservedHeight: 130);
-        final content = Column(
+            : _adminViewportTableHeight(constraints, reservedHeight: 180);
+        final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -4294,7 +6226,8 @@ class _AuditLogPageState extends State<_AuditLogPage> {
                   child: TextField(
                     controller: _caseIdCtrl,
                     decoration: InputDecoration(
-                      labelText: 'Case ID',
+                      labelText: 'Case ID or Reference Code',
+                      hintText: 'Example: 5 or RWF-2026-00005',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -4317,50 +6250,123 @@ class _AuditLogPageState extends State<_AuditLogPage> {
                 ),
               ],
             ),
+            if (_caseReference != null || _caseTitle != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.lightBlueFill,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${_caseReference ?? '-'}${_caseTitle == null ? '' : ' • ${_caseTitle!}'}',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+            if (_searchError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _searchError!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ],
             const SizedBox(height: 16),
-            SizedBox(
-              height: listHeight,
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _logs.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No logs found.',
-                        style: TextStyle(color: Colors.grey[600]),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: _logs.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final l = _logs[i];
-                        return HoverListTile(
-                          dense: true,
-                          leading: const Icon(
-                            Icons.history,
-                            size: 18,
-                            color: AppColors.primary,
-                          ),
-                          title: Text(
-                            l['action']?.toString() ?? '–',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                          subtitle: Text(
-                            l['timestamp']?.toString() ?? '–',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey[600],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
           ],
         );
+        final list = _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _logs.isEmpty
+            ? Center(
+                child: Text(
+                  _searchError ?? 'No logs found.',
+                  style: TextStyle(color: Colors.grey[600]),
+                ),
+              )
+            : ListView.separated(
+                itemCount: _logs.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (_, i) {
+                  final l = _logs[i];
+                  final details = _formatAuditDetails(l['details']);
+                  return HoverListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.history,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    title: Text(
+                      l['action']?.toString() ?? '–',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 2),
+                        Text(
+                          l['timestamp']?.toString() ?? '–',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                        if ((l['user_name']?.toString().isNotEmpty ?? false))
+                          Text(
+                            'By ${l['user_name']}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                        if (details != '-') ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            details,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey[800],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    trailing: (l['ip_address']?.toString().isNotEmpty ?? false)
+                        ? Text(
+                            l['ip_address'].toString(),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.grey[600],
+                            ),
+                          )
+                        : null,
+                  );
+                },
+              );
         return _adminCard(
           title: 'Audit Logs',
-          child: compact ? SingleChildScrollView(child: content) : content,
+          child: Expanded(
+            child: compact
+                ? SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        header,
+                        SizedBox(height: listHeight, child: list),
+                      ],
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header,
+                      Expanded(child: list),
+                    ],
+                  ),
+          ),
         );
       },
     );

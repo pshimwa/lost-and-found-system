@@ -8,7 +8,12 @@ const { buildReferenceCode } = require('../utils/referenceCode');
 const { extractInsertId } = require('../utils/insertId');
 const { requireFields, sanitizePagination, isSensitiveItemType } = require('../utils/validators');
 const { STRICT_APPROVAL_ITEM_TYPES } = require('../utils/constants');
-const { queueFoundCaseMatch } = require('../services/matchingQueueService');
+const {
+  queueFoundCaseMatch,
+  queueLostCaseMatch,
+  runFoundCaseMatchNow,
+  runLostCaseMatchNow
+} = require('../services/matchingQueueService');
 const {
   parseSnapshot,
   serializeSnapshot,
@@ -19,15 +24,55 @@ const {
   buildManualSnapshot
 } = require('../utils/personSnapshots');
 const {
+  cleanString,
   parseDocumentDetails,
   normalizeSensitiveDocumentDetails,
   serializeDocumentDetails,
   validateRequiredSensitiveClaimFields
 } = require('../utils/documentDetails');
+const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { backupDeletedCase } = require('../services/deletedCaseBackupService');
+const { ensurePublicBlurPhoto } = require('../services/publicPhotoService');
+const {
+  buildSensitiveDuplicateError,
+  findSensitiveDuplicate
+} = require('../utils/sensitiveDuplicateGuard');
 
 function requiresSupervisorApproval(itemType) {
   return STRICT_APPROVAL_ITEM_TYPES.has((itemType || '').toUpperCase());
+}
+
+function isSensitiveCase(category, itemType) {
+  return String(category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' || isSensitiveItemType(itemType);
+}
+
+function comparableValue(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value === 'string') {
+    return value.trim();
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(comparableValue);
+  }
+
+  if (typeof value === 'object') {
+    return Object.keys(value)
+      .sort()
+      .reduce((result, key) => {
+        result[key] = comparableValue(value[key]);
+        return result;
+      }, {});
+  }
+
+  return value;
+}
+
+function sameComparableValue(left, right) {
+  return JSON.stringify(comparableValue(left)) === JSON.stringify(comparableValue(right));
 }
 
 function applyCaseFilters(queryBuilder, filters) {
@@ -166,17 +211,37 @@ function enrichCaseData(caseRow, notifications, claims, inventory) {
   const parsedLastNotified = parseSnapshot(caseRow.last_notified_details);
   const parsedResolution = parseSnapshot(caseRow.resolution_details);
   const latestClaim = claims.find((claim) => claim.status !== 'REJECTED') || claims[0] || null;
+  const finderDetails = parsedFinder || buildFallbackFinderDetails(caseRow);
+  const lostMatchReview = caseRow.matched_lost_case_id
+    ? getLostFoundNameReview(
+        {
+          item_type: caseRow.item_type,
+          document_number: caseRow.document_number,
+          document_details: caseRow.document_details,
+          finder_details: finderDetails
+        },
+        {
+          item_type: caseRow.matched_lost_item_type,
+          document_number: caseRow.matched_lost_document_number,
+          document_details: caseRow.matched_lost_document_details,
+          reporter_name: caseRow.matched_lost_reporter_name
+        }
+      )
+    : null;
 
   return {
     ...caseRow,
     document_details: parseDocumentDetails(caseRow.document_details),
-    finder_details: parsedFinder || buildFallbackFinderDetails(caseRow),
+    finder_details: finderDetails,
     last_notified_details: parsedLastNotified || buildFallbackLastNotifiedDetails(caseRow),
     resolution_details:
       parsedResolution || buildFallbackResolutionDetails(caseRow, claims),
     latest_claim_details: latestClaim
       ? buildClaimSnapshot(latestClaim)
       : null,
+    matched_lost_name_aligned: lostMatchReview ? lostMatchReview.matches : null,
+    matched_lost_name_warning: lostMatchReview?.warning || null,
+    matched_lost_name_overlap_tokens: lostMatchReview?.overlapTokens || [],
     notifications: notifications.map(enrichNotificationRow),
     claims,
     inventory
@@ -345,6 +410,9 @@ async function getCaseWithRelations(caseId) {
       'p.phone as matched_phone',
       'p.email as matched_email',
       'lc.reference_code as matched_lost_reference',
+      'lc.item_type as matched_lost_item_type',
+      'lc.document_number as matched_lost_document_number',
+      'lc.document_details as matched_lost_document_details',
       'lc.reporter_name as matched_lost_reporter_name',
       'lc.reporter_phone as matched_lost_reporter_phone',
       'lc.reporter_email as matched_lost_reporter_email',
@@ -385,6 +453,10 @@ async function createCase(req, res) {
         })
       : [];
 
+    if (sensitive && !cleanString(normalizedDocument.details.document_names)) {
+      missingDocumentFields.push('document_names');
+    }
+
     if (missingDocumentFields.length > 0) {
       return res.status(400).json({
         message: 'Missing required sensitive-document fields',
@@ -393,6 +465,15 @@ async function createCase(req, res) {
     }
 
     const result = await db.transaction(async (trx) => {
+      const duplicate = await findSensitiveDuplicate(trx, 'found_cases', {
+        itemType,
+        documentNumber: normalizedDocument.document_number,
+        enabled: sensitive
+      });
+      if (duplicate) {
+        throw buildSensitiveDuplicateError('found cases', duplicate);
+      }
+
       const insertResult = await trx('found_cases').insert({
         reference_code: 'PENDING',
         category,
@@ -460,6 +541,13 @@ async function createCase(req, res) {
       matching_queued: true
     });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        duplicate_reference_code: error.referenceCode,
+        duplicate_id: error.duplicateId
+      });
+    }
     return res.status(500).json({ message: 'Failed to create case', error: error.message });
   }
 }
@@ -470,10 +558,18 @@ async function listCases(req, res) {
     const filters = req.query;
 
     const baseQuery = db('found_cases as c')
+      .leftJoin('lost_cases as lc', 'lc.id', 'c.matched_lost_case_id')
       .leftJoin('users as creator', 'creator.id', 'c.created_by')
       .leftJoin('users as resolver', 'resolver.id', 'c.resolved_by')
       .select(
         'c.*',
+        'lc.reference_code as matched_lost_reference',
+        'lc.reporter_name as matched_lost_reporter_name',
+        'lc.reporter_phone as matched_lost_reporter_phone',
+        'lc.reporter_email as matched_lost_reporter_email',
+        'lc.item_type as matched_lost_item_type',
+        'lc.document_number as matched_lost_document_number',
+        'lc.document_details as matched_lost_document_details',
         'creator.full_name as created_by_name',
         'resolver.full_name as resolved_by_name',
         db.raw(
@@ -511,17 +607,37 @@ async function listCases(req, res) {
             source_label: row.latest_claim_status || 'Claimant'
           })
         : null;
+      const finderDetails = parseSnapshot(row.finder_details) || buildFallbackFinderDetails(row);
+      const lostMatchReview = row.matched_lost_case_id
+        ? getLostFoundNameReview(
+            {
+              item_type: row.item_type,
+              document_number: row.document_number,
+              document_details: row.document_details,
+              finder_details: finderDetails
+            },
+            {
+              item_type: row.matched_lost_item_type,
+              document_number: row.matched_lost_document_number,
+              document_details: row.matched_lost_document_details,
+              reporter_name: row.matched_lost_reporter_name
+            }
+          )
+        : null;
 
       return {
         ...row,
         document_details: parseDocumentDetails(row.document_details),
-        finder_details: parseSnapshot(row.finder_details) || buildFallbackFinderDetails(row),
+        finder_details: finderDetails,
         last_notified_details:
           parseSnapshot(row.last_notified_details) || null,
         resolution_details:
           parseSnapshot(row.resolution_details) ||
           (row.status === 'RESOLVED' ? latestClaimDetails : null),
-        latest_claim_details: latestClaimDetails
+        latest_claim_details: latestClaimDetails,
+        matched_lost_name_aligned: lostMatchReview ? lostMatchReview.matches : null,
+        matched_lost_name_warning: lostMatchReview?.warning || null,
+        matched_lost_name_overlap_tokens: lostMatchReview?.overlapTokens || []
       };
     });
 
@@ -564,7 +680,25 @@ async function updateCase(req, res) {
       return res.status(404).json({ message: 'Case not found' });
     }
 
+    if (['RESOLVED', 'ARCHIVED'].includes(String(existing.status || '').toUpperCase())) {
+      return res.status(400).json({
+        message: 'Resolved or archived cases cannot be edited. Revert them first if changes are needed.'
+      });
+    }
+
+    const activeClaims = await db('claims')
+      .where({ case_id: caseId })
+      .whereNot({ status: 'REJECTED' });
+
+    if (activeClaims.length > 0) {
+      return res.status(400).json({
+        message: 'Cases with active claims cannot be edited. Clear the claims first, then edit and resubmit.'
+      });
+    }
+
     const allowedFields = new Set([
+      'category',
+      'item_type',
       'title',
       'description',
       'pickup_point_name',
@@ -575,12 +709,54 @@ async function updateCase(req, res) {
     ]);
     const finderFields = ['finder_name', 'finder_phone', 'finder_email', 'finder_note', 'finder_notes'];
 
+    const nextCategory = String(req.body.category || existing.category || '').toUpperCase();
+    const nextItemType = String(req.body.item_type || existing.item_type || '').toUpperCase();
+    const existingSensitive = isSensitiveCase(existing.category, existing.item_type);
+    const nextSensitive = isSensitiveCase(nextCategory, nextItemType);
+
+    if (existingSensitive !== nextSensitive) {
+      return res.status(400).json({
+        message: 'Editing between sensitive and general case types is not supported. Create a new case instead.'
+      });
+    }
+
+    const normalizedDocument = nextSensitive
+      ? normalizeSensitiveDocumentDetails(nextItemType, {
+          document_number: req.body.document_number ?? existing.document_number,
+          document_details: req.body.document_details ?? existing.document_details
+        })
+      : {
+          document_number: req.body.document_number ?? existing.document_number ?? null,
+          details: {}
+        };
+
+    const missingDocumentFields = nextSensitive
+      ? validateRequiredSensitiveClaimFields(nextItemType, {
+          document_number: normalizedDocument.document_number,
+          ...normalizedDocument.details
+        })
+      : [];
+
+    if (nextSensitive && !cleanString(normalizedDocument.details.document_names)) {
+      missingDocumentFields.push('document_names');
+    }
+
+    if (missingDocumentFields.length > 0) {
+      return res.status(400).json({
+        message: 'Missing required sensitive-document fields',
+        missing: missingDocumentFields
+      });
+    }
+
     const updatePayload = {};
     for (const key of Object.keys(req.body)) {
       if (allowedFields.has(key)) {
         updatePayload[key] = req.body[key];
       }
     }
+
+    updatePayload.category = nextCategory;
+    updatePayload.item_type = nextItemType;
 
     if (finderFields.some((field) => Object.prototype.hasOwnProperty.call(req.body, field))) {
       const existingFinder = parseSnapshot(existing.finder_details);
@@ -595,32 +771,115 @@ async function updateCase(req, res) {
       }));
     }
 
-    if (isSensitiveItemType(existing.item_type) || String(existing.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT') {
-      const normalizedDocument = normalizeSensitiveDocumentDetails(existing.item_type, {
-        document_number: req.body.document_number ?? existing.document_number,
-        document_details: req.body.document_details ?? existing.document_details
-      });
+    if (nextSensitive) {
       updatePayload.document_number = normalizedDocument.document_number;
       updatePayload.document_details = serializeDocumentDetails(normalizedDocument.details);
+    } else {
+      updatePayload.document_number = updatePayload.document_number ?? existing.document_number ?? null;
+      updatePayload.document_details = null;
     }
 
     updatePayload.updated_at = new Date().toISOString();
 
-    await db('found_cases').where({ id: caseId }).update(updatePayload);
+    const matchingChanged =
+      !sameComparableValue(existing.category, updatePayload.category) ||
+      !sameComparableValue(existing.item_type, updatePayload.item_type) ||
+      !sameComparableValue(existing.document_number, updatePayload.document_number) ||
+      !sameComparableValue(parseDocumentDetails(existing.document_details), nextSensitive ? normalizedDocument.details : {}) ||
+      !sameComparableValue(existing.title, updatePayload.title ?? existing.title) ||
+      !sameComparableValue(existing.description, updatePayload.description ?? existing.description) ||
+      !sameComparableValue(existing.district, updatePayload.district ?? existing.district) ||
+      !sameComparableValue(existing.sector, updatePayload.sector ?? existing.sector) ||
+      !sameComparableValue(existing.found_date, updatePayload.found_date ?? existing.found_date) ||
+      !sameComparableValue(existing.pickup_point_name, updatePayload.pickup_point_name ?? existing.pickup_point_name);
+
+    const resetMatching = matchingChanged &&
+      ['UNMATCHED', 'MATCHED', 'NOTIFIED'].includes(String(existing.status || '').toUpperCase());
+
+    await db.transaction(async (trx) => {
+      const duplicate = await findSensitiveDuplicate(trx, 'found_cases', {
+        itemType: nextItemType,
+        documentNumber: normalizedDocument.document_number,
+        excludeId: caseId,
+        enabled: nextSensitive
+      });
+      if (duplicate) {
+        throw buildSensitiveDuplicateError('found cases', duplicate);
+      }
+
+      if (resetMatching && existing.matched_lost_case_id) {
+        await trx('lost_cases')
+          .where({ id: existing.matched_lost_case_id })
+          .update({
+            matched_found_case_id: null,
+            status: 'OPEN',
+            notified_at: null,
+            updated_at: new Date().toISOString()
+          });
+      }
+
+      await trx('found_cases').where({ id: caseId }).update({
+        ...updatePayload,
+        ...(resetMatching
+          ? {
+              matched_person_id: null,
+              matched_lost_case_id: null,
+              last_notified_details: null,
+              status: 'UNMATCHED'
+            }
+          : {}),
+        updated_at: new Date().toISOString()
+      });
+    });
 
     if (req.audit) {
       await req.audit({
         caseId,
         action: 'CASE_UPDATED',
-        details: { fields: Object.keys(updatePayload) }
+        details: {
+          fields: Object.keys(updatePayload),
+          matching_reset: resetMatching
+        }
       });
     }
 
-    queueFoundCaseMatch(caseId);
+    const immediateMatchingRuns = [runFoundCaseMatchNow(caseId)];
+    if (resetMatching && existing.matched_lost_case_id) {
+      immediateMatchingRuns.push(runLostCaseMatchNow(existing.matched_lost_case_id));
+    }
+    const immediateMatchingResults = await Promise.allSettled(immediateMatchingRuns);
 
-    const updated = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
-    return res.json(updated);
+    queueFoundCaseMatch(caseId);
+    if (resetMatching && existing.matched_lost_case_id) {
+      queueLostCaseMatch(existing.matched_lost_case_id);
+    }
+
+    const immediateMatchingFailed = immediateMatchingResults.some(
+      (result) => result.status === 'rejected'
+    );
+    if (immediateMatchingFailed) {
+      for (const result of immediateMatchingResults) {
+        if (result.status === 'rejected') {
+          console.error('Immediate found-case rematch failed:', result.reason);
+        }
+      }
+    }
+
+    const updated = await getCaseWithRelations(caseId);
+    return res.json({
+      case: updated,
+      matching_queued: true,
+      matching_reset: resetMatching,
+      matching_processed_immediately: !immediateMatchingFailed
+    });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        duplicate_reference_code: error.referenceCode,
+        duplicate_id: error.duplicateId
+      });
+    }
     return res.status(500).json({ message: 'Failed to update case', error: error.message });
   }
 }
@@ -1058,6 +1317,10 @@ async function uploadCasePhoto(req, res) {
       updated_at: new Date().toISOString()
     });
 
+    if (isSensitiveItemType(caseRow.item_type) || String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT') {
+      await ensurePublicBlurPhoto(relativePath);
+    }
+
     queueFoundCaseMatch(caseId);
 
     if (req.audit) {
@@ -1163,9 +1426,54 @@ async function deleteCase(req, res) {
 
 async function getCaseAudit(req, res) {
   try {
-    const caseId = Number(req.params.id);
-    const rows = await db('audit_log').where({ case_id: caseId }).orderBy('timestamp', 'desc');
-    return res.json(rows);
+    const rawId = String(req.params.id || '').trim();
+    let caseId = Number(rawId);
+
+    if (!Number.isFinite(caseId) || caseId <= 0) {
+      const foundCase = await db('found_cases')
+        .select('id')
+        .where({ reference_code: rawId })
+        .whereNull('deleted_at')
+        .first();
+
+      if (!foundCase) {
+        return res.status(404).json({ message: 'Case not found for audit trail' });
+      }
+
+      caseId = foundCase.id;
+    }
+
+    const caseRow = await db('found_cases')
+      .select('id', 'reference_code', 'title', 'status')
+      .where({ id: caseId })
+      .first();
+
+    if (!caseRow) {
+      return res.status(404).json({ message: 'Case not found for audit trail' });
+    }
+
+    const rows = await db('audit_log as a')
+      .leftJoin('users as u', 'u.id', 'a.user_id')
+      .select(
+        'a.id',
+        'a.user_id',
+        'a.case_id',
+        'a.action',
+        'a.details',
+        'a.ip_address',
+        'a.timestamp',
+        'u.full_name as user_name'
+      )
+      .where({ 'a.case_id': caseId })
+      .orderBy('a.timestamp', 'desc');
+
+    return res.json({
+      case: caseRow,
+      logs: rows.map((row) => ({
+        ...row,
+        details: parseAuditDetails(row.details)
+      }))
+    });
   } catch (error) {
     return res.status(500).json({ message: 'Failed to fetch audit trail', error: error.message });
   }

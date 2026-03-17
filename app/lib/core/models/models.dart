@@ -55,6 +55,7 @@ class FoundCase {
     this.lastNotifiedDetails,
     this.resolutionDetails,
     this.latestClaimDetails,
+    this.matchedLostNameWarning,
   });
 
   final int id;
@@ -70,6 +71,7 @@ class FoundCase {
   final Map<String, dynamic>? lastNotifiedDetails;
   final Map<String, dynamic>? resolutionDetails;
   final Map<String, dynamic>? latestClaimDetails;
+  final String? matchedLostNameWarning;
 
   factory FoundCase.fromJson(Map<String, dynamic> json) {
     return FoundCase(
@@ -94,6 +96,7 @@ class FoundCase {
       latestClaimDetails: json['latest_claim_details'] is Map<String, dynamic>
           ? json['latest_claim_details'] as Map<String, dynamic>
           : null,
+      matchedLostNameWarning: json['matched_lost_name_warning'] as String?,
     );
   }
 }

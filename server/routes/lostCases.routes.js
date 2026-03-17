@@ -3,6 +3,7 @@ const {
   createLostCase,
   listLostCases,
   getLostCaseById,
+  updateLostCase,
   uploadLostCasePhoto
 } = require('../controllers/lostCases.controller');
 const { requireAuth } = require('../middleware/auth');
@@ -17,6 +18,7 @@ router.use(requireRole('STAFF', 'SUPERVISOR', 'ADMIN'));
 router.post('/', createLostCase);
 router.get('/', listLostCases);
 router.get('/:id', getLostCaseById);
+router.patch('/:id', updateLostCase);
 router.post('/:id/photo', upload.single('photo'), uploadLostCasePhoto);
 
 module.exports = router;

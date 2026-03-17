@@ -2,11 +2,22 @@ const { Readable } = require('stream');
 const csvParser = require('csv-parser');
 const db = require('../config/database');
 const { requireFields, sanitizePagination, normalizeDocumentType } = require('../utils/validators');
+const { queueFoundCaseMatch } = require('../services/matchingQueueService');
+const { normalizeDocumentNumber } = require('../utils/documentDetails');
+
+function registryStillMatchesFoundCase(foundCase, documentNumber, documentType) {
+  return (
+    normalizeDocumentNumber(foundCase.document_number) ===
+      normalizeDocumentNumber(documentNumber) &&
+    normalizeDocumentType(foundCase.item_type) === normalizeDocumentType(documentType)
+  );
+}
 
 async function listRegistry(req, res) {
   try {
     const pagination = sanitizePagination(req.query);
     const query = db('people_registry').select('*');
+    const search = String(req.query.q || '').trim();
 
     if (req.query.document_number) {
       query.where('document_number', 'like', `%${req.query.document_number}%`);
@@ -18,6 +29,17 @@ async function listRegistry(req, res) {
 
     if (req.query.document_type) {
       query.where('document_type', normalizeDocumentType(req.query.document_type));
+    }
+
+    if (search) {
+      query.andWhere((builder) => {
+        builder
+          .where('full_name', 'like', `%${search}%`)
+          .orWhere('document_number', 'like', `%${search}%`)
+          .orWhere('phone', 'like', `%${search}%`)
+          .orWhere('email', 'like', `%${search}%`)
+          .orWhere('source', 'like', `%${search}%`);
+      });
     }
 
     const countQuery = query.clone().clearSelect().count({ count: '*' }).first();
@@ -108,14 +130,74 @@ async function updateRegistryEntry(req, res) {
       }
     }
 
-    await db('people_registry').where({ id: entryId }).update(updatePayload);
+    const nextDocumentNumber = updatePayload.document_number ?? existing.document_number;
+    const nextDocumentType = updatePayload.document_type ?? existing.document_type;
+    const duplicate = await db('people_registry')
+      .where({ document_number: nextDocumentNumber, document_type: nextDocumentType })
+      .whereNot({ id: entryId })
+      .first();
+
+    if (duplicate) {
+      return res.status(409).json({ message: 'Registry entry already exists', entry: duplicate });
+    }
+
+    const resetCaseIds = [];
+
+    await db.transaction(async (trx) => {
+      await trx('people_registry').where({ id: entryId }).update(updatePayload);
+
+      const affectedCases = await trx('found_cases')
+        .select('id', 'item_type', 'document_number')
+        .where({ matched_person_id: entryId })
+        .whereNull('deleted_at')
+        .whereIn('status', ['MATCHED', 'NOTIFIED']);
+
+      const staleMatches = affectedCases.filter(
+        (foundCase) => !registryStillMatchesFoundCase(foundCase, nextDocumentNumber, nextDocumentType)
+      );
+
+      if (staleMatches.length > 0) {
+        resetCaseIds.push(...staleMatches.map((row) => row.id));
+
+        await trx('found_cases')
+          .whereIn(
+            'id',
+            staleMatches.map((row) => row.id)
+          )
+          .update({
+            matched_person_id: null,
+            status: 'UNMATCHED',
+            last_notified_details: null,
+            updated_at: new Date().toISOString()
+          });
+
+        for (const caseId of resetCaseIds) {
+          await trx('audit_log').insert({
+            user_id: req.user?.id ?? null,
+            case_id: caseId,
+            action: 'REGISTRY_MATCH_REMOVED',
+            details: JSON.stringify({
+              registry_id: entryId,
+              reason: 'Registry entry updated and no longer matches'
+            }),
+            ip_address: req.ip || null,
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+    });
+
+    for (const caseId of resetCaseIds) {
+      queueFoundCaseMatch(caseId);
+    }
 
     if (req.audit) {
       await req.audit({
         action: 'REGISTRY_UPDATED',
         details: {
           registry_id: entryId,
-          fields: Object.keys(updatePayload)
+          fields: Object.keys(updatePayload),
+          stale_match_case_ids: resetCaseIds
         }
       });
     }
@@ -124,6 +206,90 @@ async function updateRegistryEntry(req, res) {
     return res.json(updated);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to update registry entry', error: error.message });
+  }
+}
+
+async function deleteRegistryEntry(req, res) {
+  try {
+    const entryId = Number(req.params.id);
+    const existing = await db('people_registry').where({ id: entryId }).first();
+
+    if (!existing) {
+      return res.status(404).json({ message: 'Registry entry not found' });
+    }
+
+    const isAdmin = String(req.user?.role || '').toUpperCase() === 'ADMIN';
+    if (!isAdmin && String(existing.source || '').toUpperCase() !== 'MANUAL') {
+      return res.status(400).json({
+        message: 'Only admin can permanently delete imported registry entries'
+      });
+    }
+
+    const rematchCaseIds = [];
+
+    await db.transaction(async (trx) => {
+      const affectedCases = await trx('found_cases')
+        .select('id')
+        .where({ matched_person_id: entryId })
+        .whereNull('deleted_at')
+        .whereIn('status', ['MATCHED', 'NOTIFIED']);
+
+      if (affectedCases.length > 0) {
+        rematchCaseIds.push(...affectedCases.map((row) => row.id));
+        await trx('found_cases')
+          .whereIn(
+            'id',
+            affectedCases.map((row) => row.id)
+          )
+          .update({
+            matched_person_id: null,
+            status: 'UNMATCHED',
+            last_notified_details: null,
+            updated_at: new Date().toISOString()
+          });
+
+        for (const caseId of rematchCaseIds) {
+          await trx('audit_log').insert({
+            user_id: req.user?.id ?? null,
+            case_id: caseId,
+            action: 'REGISTRY_MATCH_REMOVED',
+            details: JSON.stringify({
+              registry_id: entryId,
+              reason: 'Registry entry deleted'
+            }),
+            ip_address: req.ip || null,
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+
+      await trx('people_registry').where({ id: entryId }).del();
+    });
+
+    for (const caseId of rematchCaseIds) {
+      queueFoundCaseMatch(caseId);
+    }
+
+    if (req.audit) {
+      await req.audit({
+        action: 'REGISTRY_DELETED',
+        details: {
+          registry_id: entryId,
+          document_type: existing.document_type,
+          document_number: existing.document_number,
+          source: existing.source,
+          rematched_case_ids: rematchCaseIds
+        }
+      });
+    }
+
+    return res.json({
+      deleted: true,
+      id: entryId,
+      full_name: existing.full_name
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to delete registry entry', error: error.message });
   }
 }
 
@@ -217,5 +383,6 @@ module.exports = {
   listRegistry,
   createRegistryEntry,
   updateRegistryEntry,
+  deleteRegistryEntry,
   importRegistry
 };

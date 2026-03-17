@@ -1,0 +1,958 @@
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <link rel="shortcut icon" href="MA.png">
+    <title>Grid Puzzle</title>
+</head>
+<grid-puzzle>
+    <pre>
+	Author: 'Martin Armand',
+	Descripion: 'Grid-puzzle Game',
+	Copyright: 'none',
+	// free game.
+</pre>
+</grid-puzzle>
+
+<body>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column-reverse;
+            justify-content: center;
+            min-height: 100vh;
+            align-items: center;
+            perspective: 10em;
+            perspective-origin: 50% calc(50% - 1em);
+            background-color: #000;
+            overflow: hidden;
+        }
+
+        grid-puzzle {
+            display: none;
+            font-size: 30px;
+            top: 200px;
+            left: 200px;
+            background-color: #1967D2;
+        }
+
+        .container {
+            animation: toward 8s linear;
+            position: absolute;
+            top: 50px;
+            width: 755px;
+            height: 500px;
+            background: #1967D229;
+            overflow: hidden;
+            box-shadow: 34px 64px 192px 12px rgba(0, 0, 0, 0.8);
+            color: #fff;
+            border: 0px solid #fff;
+            border-radius: 4px;
+            transform: scaleX(0.8);
+        }
+
+        .container div {
+            background: #1967D230;
+            position: absolute;
+            width: 33%;
+            height: 33%;
+            align-items: center;
+            border: 0px solid #fff;
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        @media (max-width: 800px) {
+            .containerm .container div {
+                flex: 100%;
+            }
+        }
+
+        .container div li {
+            flex: 50%;
+            list-style-type: none;
+            display: flex;
+            justify-content: center;
+            place-items: center;
+            background-color: #353535;
+            background-image: linear-gradient(315deg, #353535 0%, #2a2a2a 74%);
+            position: absolute;
+            width: 240px;
+            height: 155px;
+            left: 1%;
+            top: 3%;
+            text-transform: uppercase;
+            font-size: 50px;
+            border: 1px solid #1967D2;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.1s ease-out;
+            user-select: none;
+            border-radius: 10px;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .floor {
+            width: 80em;
+            height: 20em;
+            bottom: 1em;
+            background-image: repeating-conic-gradient(from 49deg, #111 0deg 90deg, #222 90deg 180deg);
+            background-size: 3em 3em;
+            transform: translate(-10%, 20%) rotateX(90deg);
+            opacity: 0.8;
+        }
+
+        @keyframes move {
+            0% {
+                background-position: 300px;
+                background-size: cover
+            }
+
+            ;
+
+            20% {
+                background-position: 1200px;
+                background-size: cover
+            }
+
+            ;
+
+            50% {
+                background-position: 1800px;
+                background-size: cover
+            }
+
+            ;
+
+            80% {
+                background-position: 2400px;
+                background-size: cover
+            }
+
+            ;
+
+            100% {
+                background-position: 3000px;
+            }
+
+            ;
+        }
+
+        @keyframes toward {
+            0% {
+                transform: rotateY(0deg) translateY(450px) translateZ(-200px) scaleY(-1)
+            }
+
+            20% {
+                transform: rotateY(10deg) translateY(350px) translateZ(0px) scaleY(-1)
+            }
+
+            20% {
+                transform: rotateY(20deg) translateY(250px) translateZ(-100px)scaleY(-2)
+            }
+
+            40% {
+                transform: rotateY(30deg) translateY(150px) translateZ(-400px) scaleY(-2)
+            }
+
+            60% {
+                transform: rotateY(40deg) translateY(50px) translateZ(-600px) scaleY(-3)
+            }
+
+            80% {
+                transform: rotateY(50deg) translateY(0px) translateZ(-100px) scaleY(-3)
+            }
+        }
+
+        .concluser {
+            display: none;
+            padding: 12px 100px 30px 20px;
+            background-color: hsla(205, 99%, 99%, 0.288);
+            position: absolute;
+            top: 1px;
+            right: 0px;
+            cursor: context-menu;
+            user-select: none;
+            color: greenyellow;
+            overflow: hidden;
+            transition: all 0.3s ease-in-out;
+        }
+
+        .tick {
+            position: absolute;
+            width: 93px;
+            height: 93px;
+            top: 1px;
+            left: 0px;
+            transition: all 0.3s ease-in-out;
+        }
+
+        .concluser a {
+            color: rgb(153, 255, 0);
+            font-weight: 100px;
+            text-decoration: none;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .concluser a:hover {
+            border: 1px;
+            background-position: 30px 90px;
+            background-size: 2em 4em;
+            background-color: transparent;
+            background-attachment: fixed;
+            filter: blur(1px);
+        }
+
+        .tick:hover {
+            transform: rotate(360deg);
+            transition: all 0.3s ease-in-out;
+        }
+
+        .state {
+            color: #fff;
+            position: relative;
+            left: 90px;
+        }
+
+        look-form {
+            position: absolute;
+            bottom: -2px;
+            left: 70px;
+            font-size: 34px;
+            cursor: copy;
+            transition: all 0.3s ease-in;
+        }
+
+        look-form:hover {
+            filter: grayscale(100%);
+            transition: all 0.3s ease-in;
+        }
+
+        .look_text {
+            position: absolute;
+            top: 1px;
+            font-size: 12px;
+        }
+
+        .container div li:hover {
+            transition: all 0.1s ease-in;
+            border: 1px solid yellow;
+            animation: move 3s linear infinite alternate-reverse;
+        }
+
+        .A {
+            position: absolute;
+            top: 0%;
+            left: 0.5%;
+        }
+
+        .B {
+            position: absolute;
+            top: 33.2%;
+            left: 0.5%;
+        }
+
+        .C {
+            position: absolute;
+            top: 66.4%;
+            left: 0.5%;
+        }
+
+        .D {
+            position: absolute;
+            top: 0%;
+            left: 33.7%;
+        }
+
+        .E {
+            position: absolute;
+            top: 33.2%;
+            left: 33.7%;
+        }
+
+        .F {
+            position: absolute;
+            top: 66.4%;
+            left: 33.7%;
+        }
+
+        .G {
+            position: absolute;
+            top: 0%;
+            left: 66.8%;
+        }
+
+        .H {
+            position: absolute;
+            top: 33.2%;
+            left: 66.8%;
+        }
+
+        .I {
+            position: absolute;
+            top: 66.4%;
+            left: 66.8%;
+        }
+    </style>
+    <div class="floor"></div>
+    <menu-tab class="menu_tab"><notifier-tab><span class="choice"></span></notifier-tab><gr-btn-options
+            id="option_btn">≡</gr-btn-options><look-form id="look_form">🌆<span class=look_text>Look How to Fill The
+                Puzzle</span> </look-form><time-displayer><time-before id="speed_a">00:00:00</time-before><time-after
+                id="speed_b">00:00:00</time-after></time-displayer></menu-tab>
+    <div class="container" id="container_id">
+        <div class="A">
+            <li>A</li>
+        </div>
+        <div class="B">
+            <li>D</li>
+        </div>
+        <div class="C">
+            <li>G</li>
+        </div>
+        <div class="D">
+            <li>B</li>
+        </div>
+        <div class="E">
+            <li>E</li>
+        </div>
+        <div class="F">
+            <li>H</li>
+        </div>
+        <div class="G">
+            <li>C</li>
+        </div>
+        <div class="H">
+            <li>I</li>
+        </div>
+        <div class="I">
+            <li>F</li>
+        </div>
+    </div>
+    <style>
+        time-displayer {
+            display: block;
+            padding: 12px 350px 30px 20px;
+            position: absolute;
+            right: -180px;
+            top: 0px;
+            border: 0px solid #222;
+            border-radius: 4px;
+            overflow: hidden;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        time-displayer time-before {
+            display: flex;
+            justify-content: center;
+            position: absolute;
+            width: 260px;
+            height: 20px;
+            left: 20px;
+            top: 0px;
+            border: 0px solid #222;
+            border-radius: 3px;
+            color: #fff;
+        }
+
+        time-displayer time-after {
+            display: flex;
+            justify-content: center;
+            position: absolute;
+            width: 260px;
+            height: 20px;
+            left: 20px;
+            bottom: 0px;
+            border: 0px solid #222;
+            border-radius: 3px;
+            color: #fff;
+            opacity: 0.3;
+        }
+
+        .fail-notify {
+            display: none;
+            padding: 12px 100px 30px 20px;
+            background-color: hsla(205, 99%, 99%, 0.288);
+            position: absolute;
+            top: 1px;
+            right: 0px;
+            cursor: context-menu;
+            user-select: none;
+            color: greenyellow;
+            overflow: hidden;
+            transition: all 0.3s ease-in-out;
+        }
+
+        .fail-notify a {
+            color: orange;
+            font-weight: 100px;
+            text-decoration: none;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .fail-notify a:hover {
+            border: 1px;
+            background-position: 30px 90px;
+            background-size: 2em 4em;
+            background-color: transparent;
+            background-attachment: fixed;
+            filter: blur(1px);
+        }
+
+        .menu_tab {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #222;
+            position: absolute;
+            width: 320px;
+            height: 50px;
+            left: 0px;
+            top: 0px;
+            border: 0px solid #222;
+            border-radius: 3px;
+            color: #fff;
+            opacity: 0.7;
+            overflow: hidden;
+        }
+
+        gr-btn-options {
+            font-size: 110px;
+            color: #fff;
+            position: absolute;
+            left: 0px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        option-tab {
+            display: block;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: absolute;
+            top: 50px;
+            width: 200px;
+            height: 500px;
+            left: 0px;
+            overflow: hidden;
+            background-color: #222;
+            border: 0px solid #222;
+            border-bottom-right-radius: 8px;
+            list-style-type: none;
+            color: #fff;
+            opacity: 0.6;
+            font-weight: 300px;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        option-tab li {
+            margin: 0 auto;
+            padding: 12px 120px 30px 3px;
+            background-color: #1967D229;
+            border: 3px solid #222;
+            font-size: 20px;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.1s ease-in;
+        }
+
+        option-tab li:hover {
+            background-color: hsla(215, 89%, 46%, 0.861);
+            transition: all 0.1s ease-in;
+        }
+
+        .fig {
+            padding: 12px 160px 5px 3px;
+        }
+
+        .tigh {
+            padding: 12px 160px 5px 3px;
+        }
+
+        .sight {
+            position: relative;
+            left: 50px;
+            top: -16px;
+        }
+
+        .sign {
+            position: relative;
+            left: 10px;
+            top: 10px;
+            font-size: 30px;
+            filter: grayscale(100%);
+        }
+
+        .fig2 {
+            padding: 12px 180px 30px 3px;
+        }
+
+        .fig3 {
+            padding: 12px 160px 30px 3px;
+        }
+
+        .fig1 {
+            padding: 12px 180px 30px 3px;
+        }
+
+        .fig0 {
+            padding: 12px 180px 30px 3px;
+        }
+
+        .fig0 span {
+            position: relative;
+            left: 50px;
+            top: 10px;
+        }
+
+        .fig1 span {
+            position: relative;
+            left: 50px;
+            top: 10px;
+        }
+
+        .fig3 span {
+            position: relative;
+            left: 50px;
+            top: 10px;
+        }
+
+        .fig2 span {
+            position: relative;
+            left: 50px;
+            top: 10px;
+        }
+
+        .fig4 span {
+            position: relative;
+            left: 50px;
+            top: 10px;
+        }
+
+        .helpIcon {
+            display: block;
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            top: 425px;
+            left: 7px;
+        }
+
+        .levels {
+            display: block;
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            top: 355px;
+            left: 7px;
+            filter: drop-shadow(8px 8px 10px gray);
+        }
+
+        .background {
+            display: block;
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            top: 285px;
+            left: 7px;
+            filter: drop-shadow(8px 8px 10px gray);
+        }
+
+        .controls {
+            display: block;
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            top: 196px;
+            left: 7px;
+            filter: drop-shadow(8px 8px 10px gray);
+        }
+
+        .flex {
+            display: block;
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            top: 96px;
+            left: 7px;
+        }
+
+        .level_up {
+            position: relative;
+            top: 0px;
+            right: 0px;
+            width: 200px;
+
+        }
+
+        .play_again_win {
+            cursor: pointer;
+            color: #FF5621;
+            font-family: Arial, Helvetica, sans-serif;
+            font-weight: 100px;
+            opacity: 2;
+            font-weight: 300px;
+            font-size: 20px;
+        }
+
+        .play_again_win:hover {
+            opacity: 1;
+            filter: blur(1px);
+        }
+
+        notifier-tab {
+            display: ruby-base-container;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            width: 175px;
+            height: 40px;
+            bottom: -5px;
+            right: 5px;
+            background-color: #000;
+            border: 0px solid;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+        }
+
+        .display_fail {
+            filter: blur(6px);
+        }
+
+        .remainder_plate {
+            display: flex;
+            margin: 0px auto;
+            background: linear-gradient(to left, #FF5E00, #1A78E8);
+            position: absolute;
+            top: 100px;
+            width: 0px;
+            height: 0px;
+            text-align: center;
+            border: 0px solid;
+            border-radius: 5px;
+            transition: all 0.2s ease-in-out;
+            overflow: hidden;
+        }
+
+        .Do {
+            mix-blend-mode: color-dodge;
+            filter: invert(1);
+            background-image: radial-gradient(#1A78E8, #FF5E00);
+            height: min-content;
+            position: relative;
+            top: 50%;
+            left: 20%;
+            font-size: 20px;
+            background: linear-gradient(to left, #FF5E00, #1A78E8);
+            ;
+            font-family: Arial, Helvetica, sans-serif;
+            z-index: 9;
+        }
+
+        .Do_image {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            left: 0px;
+            top: 0px;
+        }
+
+        .inlarge {
+            width: 300px;
+            height: 300px;
+        }
+    </style>
+    <div class="concluser">
+        <img src="passed.png" class="tick">
+        <p class="state">You Passed The Level 1 <a href="#">NEXT LEVEL </a> <br><span class="play_again_win">PLAY
+                AGAIN</span></p>
+    </div>
+    <div class="fail-notify">
+        <img src="fail.gif" class="tick">
+        <p class="state">You Lose <a id="play_again" href="#">PLAY AGAIN</a></p>
+    </div>
+    <option-tab id="opt-tab">
+        <li class="fig"><span class="sign">⏸</span> <span class="sight">Pause</span></li>
+        <li class="fig4"><img src="flex.png" class="flex"><span id="spex">Flexibility</span></li>
+        <select class="Level_up">
+            <option>---choice---</option>
+            <option>Easy</option>
+            <option>Medium</option>
+            <option>Hard</option>
+        </select>
+        </li>
+        <li class="fig0"><img src="controls.png" class="controls"><span>Control Volumes</span></li>
+        <li class="fig1"><img src="background.png" class="background"><span>Background</span></li>
+        <li class=fig2><img src="Levels.png" class="levels"><span>Levels</span></li>
+        <li class="fig3"><img src="Help.png" class="helpIcon"><span>Help</span></li>
+    </option-tab>
+    <remainder-plate class="remainder_plate"><span class="Do">Fill The puzzle like this</span><img src="Do.gif"
+            draggable="false" class="Do_image"></remainder-plate>
+    <script>
+        const ids = ["speed_a", "speed_b"];
+        for (let id = 0; id < ids.length; id++) {
+            ids[id] = document.getElementById(ids[id]);
+        }
+        var call_with_class = [".fail-notify", ".concluser"];
+        const sel = function (cl) {
+            return document.querySelector(cl);
+        }
+        var concluser = sel(call_with_class[1]);
+        const fail_notify = sel(call_with_class[0]);
+        const container = document.getElementById("container_id"); var everyDiv = document.querySelectorAll("#container_id > div");
+        var li = document.querySelectorAll("#container_id > div > li"); setTimeout("decision()", 10); setTimeout("counter_a()", 7700);
+        var alphabet = "ADGBEHCFI "; var rec;
+        let min = 0;
+        let sec = 0;
+        let hrs = 0;
+        const values = [mill = 99, sec_b = 59, min_b = 2];
+        function counter_a() {
+            if (sec == 60) {
+                sec = 0;
+                min += 1;
+            }
+            if (sec >= 10) {
+                speed_a.innerText = '0' + hrs + ':' + '0' + min + ':' + sec;
+            }
+            else if (sec < 10) {
+                speed_a.innerText = '0' + hrs + ':' + '0' + min + ':' + '0' + sec;
+            }
+            if (min >= 10) {
+                if (sec < 10) {
+                    speed_a.innerText = '0' + hrs + ':' + min + ':' + '0' + sec;
+                }
+                else {
+                    speed_a.innerText = '0' + hrs + ':' + min + ':' + sec;
+                }
+            }
+            sec++;
+            setTimeout("counter_a()", 1000);
+        }
+
+        function counter_b() {
+            if (mill == 1) {
+                mill = 99;
+                sec_b -= 1;
+            }
+            if (sec_b == 0) {
+                sec_b = 60;
+                min_b -= 1;
+            }
+            if (mill <= 0) {
+                sec_b = sec_b;
+                if (sec_b >= 10) {
+                    speed_b.innerText = '0' + min_b + ':' + sec_b;
+                }
+                else {
+                    speed_b.innerText = '0' + min_b + ':0' + sec_b;
+                }
+            }
+            if (mill >= 10) {
+                if (sec_b >= 10) {
+                    speed_b.innerText = '0' + min_b + ':' + sec_b + ':' + mill;
+                }
+                else {
+                    speed_b.innerText = '0' + min_b + ':0' + sec_b + ':' + mill;
+                }
+            }
+            else if (mill <= 10 && mill >= 0) {
+                if (sec_b <= 10) {
+                    speed_b.innerText = '0' + min_b + ':0' + sec_b + ':0' + mill;
+                }
+                else {
+                    speed_b.innerText = '0' + min_b + ':' + sec_b + ':0' + mill;
+                }
+            }
+            if (min_b <= 0 && sec_b <= 1) {
+                fail_notify.style.display = "block";
+                container.classList.add("display_fail");
+                li.forEach(function (c) {
+                    c.innerText = "❌";
+                });
+                fig.style.pointerEvents = "none";
+                mill = 0;
+                document.getElementById("play_again").onclick = function () { window.location.href = "Grid puzzle.html"; }
+            }
+            mill--;
+
+            setTimeout("counter_b()", 1);
+        }
+        var fig4 = document.querySelector(".fig4");
+        var spex = document.getElementById("spex");
+        var fig = document.querySelector(".fig");
+        var opt = document.getElementById("opt-tab");
+        opt.style.display = "inline";
+        document.getElementById("option_btn").onclick = function () {
+            if (opt.style.height == "0px") {
+                opt.style.height = "500px";
+                opt.style.transition = "all 0.3s ease-in";
+            }
+            else {
+                opt.style.height = "0px";
+                opt.style.transition = "all 0.3s ease-in";
+            }
+        }
+        var msg = "You win, type Next button above to pass to another level";
+        var speech = new SpeechSynthesisUtterance();
+        speech.text = msg;
+        speech.volume = 1;
+        function callback() {
+            var say = window.speechSynthesis.speak(speech);
+            msg = "";
+        }
+        function decision() {
+            li.forEach(function (check) {
+                if (everyDiv[0].getAttribute("class") == li[0].innerText && everyDiv[1].getAttribute("class") == li[3].innerText && everyDiv[2].getAttribute("class") == li[6].innerText && everyDiv[3].getAttribute("class") == li[1].innerText && everyDiv[4].getAttribute("class") == li[4].innerText && everyDiv[5].getAttribute("class") == li[7].innerText && everyDiv[6].getAttribute("class") == li[2].innerText && everyDiv[7].getAttribute("class") == li[5].innerText && everyDiv[8].getAttribute("class") == li[8].innerText) {
+                    concluser.style.display = "block";
+                    container.style.filter = "blur(0px)";
+                    mill = 0;
+                    speed_b.style.opacity = 2;
+                    speed_a.style.opacity = 0.6;
+                    fig.style.pointerEvents = "none";
+                    callback();
+                }
+                else {
+                    concluser.removeAttribute("style");
+                    container.removeAttribute("style");
+                }
+            })
+            setTimeout("decision()", 0);
+        }
+        setTimeout("verifier1()", 10);
+        function verifier1() {
+            li.forEach(function (Nan) {
+                if (Nan.innerHTML == "I") {
+                    Nan.style.background = "#1967D229";
+                    Nan.style.fontSize = "0px";
+                }
+                for (let i = 0; i < li.length; i++) {
+                    if (li[i].innerText == "I") {
+                        rec = li[i].innerText;
+                    }
+                    if (everyDiv[0].innerText == rec) {
+                        everyDiv[1].style.pointerEvents = "auto"; everyDiv[2].removeAttribute("style"); everyDiv[3].style.pointerEvents = "auto"; everyDiv[4].removeAttribute("style"); everyDiv[5].removeAttribute("style"); everyDiv[6].removeAttribute("style");
+                        everyDiv[7].removeAttribute("style"); everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[1].innerText == rec) {
+                        everyDiv[0].style.pointerEvents = "auto"; everyDiv[2].style.pointerEvents = "auto"; everyDiv[3].removeAttribute("style");
+                        everyDiv[4].style.pointerEvents = "auto"; everyDiv[5].removeAttribute("style"); everyDiv[6].removeAttribute("style"); everyDiv[7].removeAttribute("style"); everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[2].innerText == rec) {
+                        everyDiv[0].removeAttribute("style"); everyDiv[1].style.pointerEvents = "auto";
+                        everyDiv[3].removeAttribute("style"); everyDiv[4].removeAttribute("style"); everyDiv[5].style.pointerEvents = "auto"; everyDiv[6].removeAttribute("style"); everyDiv[7].removeAttribute("style"); everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[3].innerText == rec) {
+                        everyDiv[0].style.pointerEvents = "auto";
+                        everyDiv[1].removeAttribute("style"); everyDiv[2].removeAttribute("style"); everyDiv[4].style.pointerEvents = "auto"; everyDiv[5].removeAttribute("style"); everyDiv[6].style.pointerEvents = "auto"; everyDiv[7].removeAttribute("style"); everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[4].innerText == rec) {
+                        everyDiv[0].removeAttribute("style");
+                        everyDiv[1].style.pointerEvents = "auto"; everyDiv[2].removeAttribute("style"); everyDiv[3].style.pointerEvents = "auto"; everyDiv[5].style.pointerEvents = "auto"; everyDiv[6].removeAttribute("style"); everyDiv[7].style.pointerEvents = "auto"; everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[5].innerText == rec) {
+                        everyDiv[0].removeAttribute("style");
+                        everyDiv[1].removeAttribute("style"); everyDiv[2].style.pointerEvents = "auto"; everyDiv[3].removeAttribute("style"); everyDiv[4].style.pointerEvents = "auto"; everyDiv[6].removeAttribute("style"); everyDiv[7].removeAttribute("style"); everyDiv[8].style.pointerEvents = "auto";
+                    } else if (everyDiv[6].innerText == rec) {
+                        everyDiv[0].removeAttribute("style");
+                        everyDiv[1].removeAttribute("style"); everyDiv[2].removeAttribute("style"); everyDiv[3].style.pointerEvents = "auto"; everyDiv[4].removeAttribute("style"); everyDiv[5].removeAttribute("style"); everyDiv[7].style.pointerEvents = "auto"; everyDiv[8].removeAttribute("style");
+                    } else if (everyDiv[7].innerText == rec) {
+                        everyDiv[0].removeAttribute("style");
+                        everyDiv[1].removeAttribute("style"); everyDiv[2].removeAttribute("style"); everyDiv[3].removeAttribute("style"); everyDiv[4].style.pointerEvents = "auto"; everyDiv[5].removeAttribute("style"); everyDiv[6].style.pointerEvents = "auto"; everyDiv[8].style.pointerEvents = "auto";
+                    } else if (everyDiv[8].innerText == rec) {
+                        everyDiv[0].removeAttribute("style");
+                        everyDiv[1].removeAttribute("style"); everyDiv[2].removeAttribute("style"); everyDiv[3].removeAttribute("style"); everyDiv[4].removeAttribute("style"); everyDiv[5].style.pointerEvents = "auto"; everyDiv[6].removeAttribute("style"); everyDiv[7].style.pointerEvents = "auto";
+                    }
+                }
+            }); setTimeout("verifier1()", 0)
+        }; function codes() {
+            li.forEach(function (ev) {
+                ev.onclick = function () {
+                    for (let i = 0; i < li.length; i++) {
+                        if (li[i].innerText == "I") {
+                            rec = li[i].innerText; if (ev.innerText == "A") { ev.innerText = rec; ev.style.background = "#1967D229"; li[i].innerText = "A"; li[i].removeAttribute("style"); } else if (ev.innerText == "B") { ev.innerText = rec; li[i].innerText = "B"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); }
+                            else if (ev.innerText == "C") { ev.innerText = rec; li[i].innerText = "C"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); } else if (ev.innerText == "D") { ev.innerText = rec; li[i].innerText = "D"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); }
+                            else if (ev.innerText == "E") { ev.innerText = rec; li[i].innerText = "E"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); } else if (ev.innerText == "F") { ev.innerText = rec; li[i].innerText = "F"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); } else if (ev.innerText == "G") { ev.innerText = rec; li[i].innerText = "G"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); }
+                            if (ev.innerText == "H") { ev.innerText = rec; li[i].innerText = "H"; ev.style.background = "#1967D229"; li[i].removeAttribute("style"); }
+                        }
+                    }
+                }
+            })
+        } var playX = document.querySelector(".play_again_win").onclick = function () { window.location.href = window.location.href; }; setTimeout(codes(), 1); var sig = document.querySelector(".sight");
+        var sign = document.querySelector(".sign"); var store = [];
+        fig.onclick = function () {
+            if (sig.innerText == "Pause") {
+                // pause
+                mill = 0;
+                sig.innerText = "Play";
+                sign.innerText = "▶";
+                li.forEach(function (c) {
+                    store.push(c.innerText);
+                    console.log(store)
+                    c.innerText = "⏸";
+                })
+                container.classList.add("display_none");
+            }
+            else {
+                // play
+                li.forEach(function (c) {
+                    for (let i = 0; i < li.length; i++) {
+                        li[i].innerText = store[i];
+                    }
+                })
+                store.splice(0, store.length);
+                mill = 99;
+                sig.innerText = "Pause";
+                sign.innerText = "⏸";
+                container.classList.remove("display_none");
+
+            }
+        }
+        var locStore = {
+            medium: "DBCAEFGHI",
+            easy: "BAFDICEGH",
+            Hard: "ABDCIFHEG"
+        }
+        var fig1 = document.querySelector(".fig1");
+        document.body.style.filter = "invert(0)";
+        fig1.onclick = function () {
+            if (document.body.style.filter == "invert(0)") {
+                document.body.style.filter = "invert(1)";
+                document.body.style.background = "border-box";
+            }
+            else {
+                document.body.style.filter = "invert(0)";
+                document.body.style.background = "#000";
+            }
+        }
+        console.log("Hello world");
+        var look_form = document.getElementById("look_form");
+        var remainder = document.querySelector(".remainder_plate");
+        look_form.onclick = function () {
+            remainder.classList.add("inlarge");
+            setTimeout(remove_rem, 5000);
+        }
+        function remove_rem() {
+            remainder.classList.remove("inlarge");
+        }
+        var storage_for_easy = Object.values(locStore.easy);
+        var storage_for_medium = Object.values(locStore.medium);
+        var storage_for_Hard = Object.values(locStore.Hard);
+        var levels = document.querySelector(".Level_up");
+        spex.innerText = localStorage.getItem("flex"); if (spex.innerText == "Easy") { for (let i = 0; i < li.length; i++) { li[i].innerText = storage_for_easy[i]; } } else if (spex.innerText == "Medium") {
+            for (let i = 0; i < li.length; i++) {
+                li[i].innerText = storage_for_medium[i];
+            }
+        }; levels.onchange = function () {
+            if (levels.value == "Easy") {
+                spex.innerText = levels.value; localStorage.setItem("flex", "Easy"); for (let i = 0; i < li.length; i++) {
+                    li[i].innerText = storage_for_easy[i]; li[i].removeAttribute("style");
+                } levels.style.pointerEvents = "none"; levels.style.outline = "none"; levels.style.userSelect = "none"; min_b = 4; setTimeout("counter_b()", 100);
+            } else if (levels.value == "Hard") {
+                spex.innerText = levels.value; for (let i = 0; i < li.length; i++) { li[i].innerText = storage_for_Hard[i]; li[i].removeAttribute("style"); }; localStorage.setItem("flex", "Hard"); levels.style.pointerEvents = "none"; levels.style.outline = "none"; levels.style.userSelect = "none"; min_b = 2; setTimeout("counter_b()", 100);
+            }
+            else if (levels.value == "Medium") {
+                spex.innerText = levels.value; for (let i = 0; i < li.length; i++) { li[i].innerText = storage_for_medium[i]; li[i].removeAttribute("style"); } min_b = 3; levels.style.pointerEvents = "none";
+                levels.style.outline = "none"; levels.style.userSelect = "none"; localStorage.setItem('flex', 'Medium'); setTimeout("counter_b()", 100);
+            }
+        }; var addition_style = `<style>.display_none {filter: blur(8px);transform: rotate(45deg);}</style>`; document.head.innerHTML = addition_style;
+    </script>
+</body>
+
+</html>

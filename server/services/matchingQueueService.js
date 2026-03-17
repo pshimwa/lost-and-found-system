@@ -2,6 +2,7 @@ const db = require('../config/database');
 const { logAudit } = require('./auditService');
 const { findRegistryMatch } = require('./matchingService');
 const { notifyCase, notifyLostCaseMatch } = require('./notificationService');
+const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { isSensitiveItemType } = require('../utils/validators');
 
 const pendingFoundCaseIds = new Set();
@@ -11,7 +12,7 @@ let sweepQueued = false;
 let processing = false;
 let started = false;
 
-const SWEEP_INTERVAL_MS = Number(process.env.MATCH_SWEEP_MS || 5 * 60 * 1000);
+const SWEEP_INTERVAL_MS = Number(process.env.MATCH_SWEEP_MS || 60 * 1000);
 
 function scheduleProcessing() {
   setImmediate(() => {
@@ -266,6 +267,11 @@ async function maybeNotifyLostMatch(foundCase, lostCase) {
     return;
   }
 
+  const nameReview = getLostFoundNameReview(foundCase, lostCase);
+  if (nameReview.required && !nameReview.matches) {
+    return;
+  }
+
   const results = await notifyLostCaseMatch(foundCase, lostCase);
   await logAudit({
     caseId: foundCase.id,
@@ -348,6 +354,22 @@ async function processLostCase(lostCaseId) {
   }
 }
 
+async function runFoundCaseMatchNow(caseId) {
+  const normalized = Number(caseId);
+  if (!Number.isFinite(normalized) || normalized <= 0) {
+    return;
+  }
+  await processFoundCase(normalized);
+}
+
+async function runLostCaseMatchNow(caseId) {
+  const normalized = Number(caseId);
+  if (!Number.isFinite(normalized) || normalized <= 0) {
+    return;
+  }
+  await processLostCase(normalized);
+}
+
 async function enqueueSweepCandidates() {
   const [foundRows, lostRows] = await Promise.all([
     db('found_cases')
@@ -418,6 +440,8 @@ function startMatchingQueue() {
 module.exports = {
   queueFoundCaseMatch,
   queueLostCaseMatch,
+  runFoundCaseMatchNow,
+  runLostCaseMatchNow,
   queueFullSweep,
   startMatchingQueue
 };

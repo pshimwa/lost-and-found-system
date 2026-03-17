@@ -75,12 +75,20 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
   };
 
   const fallbackDocumentNumber = normalizeDocumentNumber(payload.document_number);
+  const documentNames = cleanString(
+    merged.document_names ||
+      merged.document_name ||
+      merged.names_on_document ||
+      merged.full_name
+  );
 
   switch (normalizedType) {
     case 'NATIONAL_ID':
       return {
         document_number: fallbackDocumentNumber,
-        details: {}
+        details: {
+          document_names: documentNames
+        }
       };
     case 'PASSPORT': {
       const documentNumber = normalizeDocumentNumber(
@@ -89,6 +97,7 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
       return {
         document_number: documentNumber,
         details: {
+          document_names: documentNames,
           expiry_date: normalizeDateOnly(merged.expiry_date)
         }
       };
@@ -100,6 +109,7 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
       return {
         document_number: documentNumber,
         details: {
+          document_names: documentNames,
           categories: normalizeDrivingCategories(merged.categories)
         }
       };
@@ -111,6 +121,7 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
       return {
         document_number: documentNumber,
         details: {
+          document_names: documentNames,
           bank_account_number: cleanString(merged.bank_account_number)
         }
       };
@@ -122,6 +133,7 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
       return {
         document_number: documentNumber,
         details: {
+          document_names: documentNames,
           institution_name: cleanString(merged.institution_name)
         }
       };
@@ -129,7 +141,9 @@ function normalizeSensitiveDocumentDetails(itemType, payload = {}) {
     default:
       return {
         document_number: fallbackDocumentNumber,
-        details: {}
+        details: {
+          document_names: documentNames
+        }
       };
   }
 }

@@ -81,6 +81,16 @@ async function getInventoryMovementRows(itemType = null) {
       status: row.status || backupCase?.status || 'UNKNOWN',
       deleted_at: row.deleted_at || backupCase?.deleted_at || null
     };
+  }).filter((row) => {
+    const wasSoftDeleted = row.deleted_at != null;
+    const isBackedUpDeletedCase = row.backup_id != null;
+
+    // Permanently purged deleted cases should disappear from inventory views.
+    if (wasSoftDeleted && !isBackedUpDeletedCase) {
+      return false;
+    }
+
+    return true;
   });
 
   if (!itemType) {

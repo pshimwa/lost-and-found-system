@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const {
   listRecentCases,
   searchCases,
+  getPublicCasePhoto,
   submitClaim,
   publicOtpRequest,
   publicOtpVerify
@@ -27,6 +28,7 @@ const otpLimiter = rateLimit({
 router.use(publicLimiter);
 router.get('/cases/recent', listRecentCases);
 router.get('/cases/search', searchCases);
+router.get('/cases/:id/photo', getPublicCasePhoto);
 router.post('/cases/:id/claim', submitClaim);
 router.post('/otp/request', otpLimiter, publicOtpRequest);
 router.post('/otp/verify', otpLimiter, publicOtpVerify);

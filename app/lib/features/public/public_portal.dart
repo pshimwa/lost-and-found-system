@@ -1540,7 +1540,7 @@ class _PublicPortalState extends State<PublicPortal>
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 230;
         final isSensitive = _isSensitiveItem(item);
-        final photoUrl = isSensitive ? '' : _photoUrl(item);
+        final photoUrl = _photoUrl(item);
         final title = (item['title']?.toString().trim().isNotEmpty ?? false)
             ? item['title'].toString().trim()
             : _formatItemType(item['item_type']?.toString());
@@ -2376,7 +2376,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!_isSensitive && _photoUrl.isNotEmpty) ...[
+        if (_photoUrl.isNotEmpty) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Image.network(
