@@ -11,8 +11,18 @@ Future<bool> printDetails({
   required String title,
   List<MapEntry<String, String>> fields = const [],
   List<PrintSection> sections = const [],
+  List<PrintTable> tables = const [],
+  bool landscape = false,
+  bool wideLandscape = false,
 }) async {
-  final bytes = await _buildPdfBytes(title: title, fields: fields, sections: sections);
+  final bytes = await _buildPdfBytes(
+    title: title,
+    fields: fields,
+    sections: sections,
+    tables: tables,
+    landscape: landscape,
+    wideLandscape: wideLandscape,
+  );
 
   try {
     await Printing.layoutPdf(
@@ -31,17 +41,23 @@ Future<Uint8List> _buildPdfBytes({
   required String title,
   required List<MapEntry<String, String>> fields,
   required List<PrintSection> sections,
+  required List<PrintTable> tables,
+  required bool landscape,
+  required bool wideLandscape,
 }) async {
   final doc = pw.Document();
   final theme = await _loadPlatformTheme();
   final normalizedSections = sections.isNotEmpty
       ? sections
       : [PrintSection(title: 'Details', fields: fields)];
+  final pageFormat = wideLandscape
+      ? PdfPageFormat.a3.landscape
+      : (landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4);
 
   doc.addPage(
     pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(28),
+      pageFormat: pageFormat,
+      margin: pw.EdgeInsets.all(wideLandscape ? 16 : 28),
       theme: theme,
       build: (context) => [
         pw.Text(
@@ -89,6 +105,38 @@ Future<Uint8List> _buildPdfBytes({
                     ],
                   );
                 }).toList(),
+              ),
+              pw.SizedBox(height: 14),
+            ]),
+        ...tables.expand((table) => [
+              if ((table.title ?? '').trim().isNotEmpty)
+                pw.Container(
+                  width: double.infinity,
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  color: PdfColors.blue50,
+                  child: pw.Text(
+                    table.title!.trim(),
+                    style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                  ),
+                ),
+              pw.TableHelper.fromTextArray(
+                headers: table.columns,
+                data: table.rows,
+                border: pw.TableBorder.all(color: PdfColors.blueGrey100, width: 0.8),
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.blue50),
+                headerStyle: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: table.headerFontSize ?? (wideLandscape ? 7.5 : 9),
+                ),
+                cellStyle: pw.TextStyle(fontSize: table.cellFontSize ?? (wideLandscape ? 7.0 : 8.5)),
+                cellPadding: pw.EdgeInsets.all(wideLandscape ? 4 : 6),
+                headerPadding: pw.EdgeInsets.all(wideLandscape ? 5 : 7),
+                columnWidths: table.columnFlexes == null
+                    ? null
+                    : {
+                        for (var i = 0; i < table.columnFlexes!.length; i++)
+                          i: pw.FlexColumnWidth(table.columnFlexes![i]),
+                      },
               ),
               pw.SizedBox(height: 14),
             ]),

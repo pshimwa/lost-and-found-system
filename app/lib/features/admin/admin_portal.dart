@@ -368,6 +368,16 @@ const List<String> _kGeneralItemTypes = [
 ];
 
 String _adminFormatLabel(String value) {
+  final upper = value.trim().toUpperCase();
+  switch (upper) {
+    case 'READY_FOR_PICKUP':
+      return 'Ready for Pickup';
+    case 'CLAIM_SUBMITTED':
+      return 'Claims';
+    case 'DELETED_BACKUP':
+    case 'DELETED':
+      return 'Deleted';
+  }
   return value
       .toLowerCase()
       .split('_')
@@ -390,7 +400,7 @@ String _adminStatusLabel(String? value) {
     return 'Deleted';
   }
 
-  return upper;
+  return _adminFormatLabel(upper);
 }
 
 bool _isDeletedInventoryRow(Map<String, dynamic> row) {
@@ -4866,6 +4876,68 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
     return '${parsed.year.toString().padLeft(4, '0')}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _printInventorySummary() async {
+    final api = context.read<AuthController>().apiService.client;
+    final res = await api.get<List<dynamic>>('/reports/inventory/items');
+    final items = ((res.data ?? []) as List)
+        .map((e) => e as Map<String, dynamic>)
+        .toList();
+
+    final printed = await printDetails(
+      title: 'Storage Inventory',
+      landscape: true,
+      wideLandscape: true,
+      tables: [
+        PrintTable(
+          title: 'Inventory Movements',
+          columns: const [
+            'Reference',
+            'Title',
+            'Item Type',
+            'Movement',
+            'Status',
+            'District',
+            'Sector',
+            'Moved At',
+            'Handled By',
+          ],
+          columnFlexes: const [1.25, 2.5, 1.25, 0.9, 1.15, 1.2, 1.2, 1.15, 1.4],
+          headerFontSize: 7.4,
+          cellFontSize: 6.9,
+          rows: items.map((row) {
+            return [
+              '${row['reference_code'] ?? '-'}',
+              _truncateInventoryPrintValue('${row['title'] ?? '-'}', 42),
+              _adminFormatLabel('${row['item_type'] ?? '-'}'),
+              '${row['movement_type'] ?? '-'}',
+              _inventoryStatusLabel(row),
+              '${row['district'] ?? '-'}',
+              '${row['sector'] ?? '-'}',
+              _dateLabel(row['timestamp']?.toString()),
+              _truncateInventoryPrintValue('${row['handled_by_name'] ?? '-'}', 24),
+            ];
+          }).toList(),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(
+      SnackBar(
+        content: Text(printed ? 'Print dialog opened.' : 'Printing failed.'),
+      ),
+    );
+  }
+
+  String _truncateInventoryPrintValue(String value, int maxLength) {
+    final trimmed = value.trim();
+    if (trimmed.length <= maxLength) {
+      return trimmed;
+    }
+    return '${trimmed.substring(0, maxLength - 1)}…';
+  }
+
   Future<void> _showInventoryCaseDetails(Map<String, dynamic> item) async {
     final isDeletedRow = _isDeletedInventoryRow(item);
     final data = isDeletedRow && item['backup_id'] != null
@@ -5039,9 +5111,20 @@ class _InventoryReportPageState extends State<_InventoryReportPage> {
             : _adminViewportTableHeight(constraints, reservedHeight: 100);
         return _adminCard(
           title: 'Storage Inventory',
-          action: IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh, size: 18),
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: _rows.isEmpty ? null : _printInventorySummary,
+                icon: const Icon(Icons.print_outlined, size: 18),
+                tooltip: 'Print inventory',
+              ),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: 'Refresh',
+              ),
+            ],
           ),
           child: compact
               ? SingleChildScrollView(

@@ -8,10 +8,16 @@ Future<bool> printDetails({
   required String title,
   List<MapEntry<String, String>> fields = const [],
   List<PrintSection> sections = const [],
+  List<PrintTable> tables = const [],
+  bool landscape = false,
+  bool wideLandscape = false,
 }) {
   return impl.printDetails(
     title: title,
     fields: fields,
     sections: sections,
+    tables: tables,
+    landscape: landscape,
+    wideLandscape: wideLandscape,
   );
 }

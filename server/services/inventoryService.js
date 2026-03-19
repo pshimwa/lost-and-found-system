@@ -84,9 +84,20 @@ async function getInventoryMovementRows(itemType = null) {
   }).filter((row) => {
     const wasSoftDeleted = row.deleted_at != null;
     const isBackedUpDeletedCase = row.backup_id != null;
+    const missingLiveCaseData = !isBackedUpDeletedCase && (
+      !row.reference_code ||
+      row.reference_code === '-' ||
+      String(row.item_type || '').toUpperCase() === 'UNKNOWN' ||
+      String(row.status || '').toUpperCase() === 'UNKNOWN'
+    );
 
     // Permanently purged deleted cases should disappear from inventory views.
     if (wasSoftDeleted && !isBackedUpDeletedCase) {
+      return false;
+    }
+
+    // Orphaned ledger rows should not surface as "Unknown" inventory items.
+    if (missingLiveCaseData) {
       return false;
     }
 

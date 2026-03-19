@@ -47,11 +47,7 @@ async function inventoryReport(_req, res) {
 async function inventoryItemsReport(req, res) {
   try {
     const itemType = String(req.query.item_type || '').toUpperCase();
-    if (!itemType) {
-      return res.status(400).json({ message: 'item_type is required' });
-    }
-
-    const rows = await getInventoryMovementRows(itemType);
+    const rows = await getInventoryMovementRows(itemType || null);
     return res.json(rows);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to load inventory items', error: error.message });

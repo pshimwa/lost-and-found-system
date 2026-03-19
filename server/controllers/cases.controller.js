@@ -46,6 +46,33 @@ function isSensitiveCase(category, itemType) {
   return String(category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' || isSensitiveItemType(itemType);
 }
 
+function parseBooleanInput(value, fallback = false) {
+  if (value === undefined || value === null || value === '') {
+    return fallback;
+  }
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  const normalized = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(normalized)) {
+    return true;
+  }
+  if (['false', '0', 'no', 'off'].includes(normalized)) {
+    return false;
+  }
+  return fallback;
+}
+
+function tracksInventory(caseRow) {
+  if (caseRow?.inventory_tracking_enabled !== undefined && caseRow?.inventory_tracking_enabled !== null) {
+    return parseBooleanInput(caseRow.inventory_tracking_enabled, false);
+  }
+  return isSensitiveCase(caseRow?.category, caseRow?.item_type);
+}
+
 function comparableValue(value) {
   if (value === undefined || value === null) {
     return null;
@@ -77,19 +104,19 @@ function sameComparableValue(left, right) {
 
 function applyCaseFilters(queryBuilder, filters) {
   if (filters.status) {
-    queryBuilder.where('status', filters.status);
+    queryBuilder.where('c.status', filters.status);
   }
   if (filters.district) {
-    queryBuilder.where('district', filters.district);
+    queryBuilder.where('c.district', filters.district);
   }
   if (filters.sector) {
-    queryBuilder.where('sector', filters.sector);
+    queryBuilder.where('c.sector', filters.sector);
   }
   if (filters.item_type) {
-    queryBuilder.where('item_type', filters.item_type);
+    queryBuilder.where('c.item_type', filters.item_type);
   }
   if (filters.category) {
-    queryBuilder.where('category', filters.category);
+    queryBuilder.where('c.category', filters.category);
   }
 }
 
@@ -444,6 +471,7 @@ async function createCase(req, res) {
     const category = String(req.body.category).toUpperCase();
     const itemType = String(req.body.item_type).toUpperCase();
     const sensitive = isSensitiveItemType(itemType) || category === 'SENSITIVE_DOCUMENT';
+    const recordInInventory = parseBooleanInput(req.body.record_in_inventory, sensitive);
     const finderDetails = buildFinderSnapshotFromRequest(req);
     const normalizedDocument = normalizeSensitiveDocumentDetails(itemType, req.body);
     const missingDocumentFields = sensitive
@@ -486,6 +514,7 @@ async function createCase(req, res) {
         sector: req.body.sector,
         pickup_point_name: req.body.pickup_point_name,
         found_date: req.body.found_date || null,
+        inventory_tracking_enabled: recordInInventory,
         status: 'UNMATCHED',
         finder_details: serializeSnapshot(finderDetails),
         created_by: req.user.id,
@@ -501,12 +530,12 @@ async function createCase(req, res) {
         updated_at: new Date().toISOString()
       });
 
-      if (sensitive) {
+      if (recordInInventory) {
         await trx('inventory_ledger').insert({
           case_id: caseId,
           movement_type: 'IN',
           handled_by: req.user.id,
-          notes: 'Auto IN on sensitive case creation',
+          notes: 'Auto IN on case creation',
           timestamp: new Date().toISOString()
         });
       }
@@ -526,6 +555,7 @@ async function createCase(req, res) {
           category,
           item_type: itemType,
           reference_code: result.referenceCode,
+          inventory_tracking_enabled: recordInInventory,
           finder_details: finderDetails
         }
       });
@@ -1014,7 +1044,7 @@ async function resolveCase(req, res) {
         updated_at: new Date().toISOString()
       });
 
-      if (isSensitiveItemType(caseRow.item_type)) {
+      if (tracksInventory(caseRow)) {
         await trx('inventory_ledger').insert({
           case_id: caseId,
           movement_type: 'OUT',
@@ -1170,7 +1200,7 @@ async function revertCase(req, res) {
 
       await trx('found_cases').where({ id: caseId }).update(updatePayload);
 
-      if (caseRow.status === 'RESOLVED' && isSensitiveItemType(caseRow.item_type)) {
+      if (caseRow.status === 'RESOLVED' && tracksInventory(caseRow)) {
         await trx('inventory_ledger').insert({
           case_id: caseId,
           movement_type: 'IN',
@@ -1367,7 +1397,7 @@ async function deleteCase(req, res) {
           });
       }
 
-      if (isSensitiveItemType(caseRow.item_type) && caseRow.status !== 'RESOLVED') {
+      if (tracksInventory(caseRow) && caseRow.status !== 'RESOLVED') {
         await trx('inventory_ledger').insert({
           case_id: caseId,
           movement_type: 'OUT',
@@ -1384,7 +1414,7 @@ async function deleteCase(req, res) {
         notifications: fullCase.notifications || [],
         inventory: [
           ...(fullCase.inventory || []),
-          ...(isSensitiveItemType(caseRow.item_type) && caseRow.status !== 'RESOLVED'
+          ...(tracksInventory(caseRow) && caseRow.status !== 'RESOLVED'
             ? [{
                 case_id: caseId,
                 movement_type: 'OUT',

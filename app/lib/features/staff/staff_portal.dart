@@ -350,6 +350,16 @@ const List<String> _kGeneralItemTypes = [
 ];
 
 String _formatEnumLabel(String value) {
+  final upper = value.trim().toUpperCase();
+  switch (upper) {
+    case 'READY_FOR_PICKUP':
+      return 'Ready for Pickup';
+    case 'CLAIM_SUBMITTED':
+      return 'Claims';
+    case 'DELETED_BACKUP':
+    case 'DELETED':
+      return 'Deleted';
+  }
   return value
       .toLowerCase()
       .split('_')
@@ -359,6 +369,15 @@ String _formatEnumLabel(String value) {
             : '${part[0].toUpperCase()}${part.substring(1)}',
       )
       .join(' ');
+}
+
+String _inventoryStatusLabel(Map<String, dynamic> row) {
+  final status = '${row['status'] ?? ''}'.trim();
+  final isDeleted =
+      row['backup_id'] != null ||
+      status.toUpperCase() == 'DELETED_BACKUP' ||
+      status.toUpperCase() == 'DELETED';
+  return isDeleted ? 'Deleted' : _formatEnumLabel(status);
 }
 
 double _staffViewportTableHeight(
@@ -756,6 +775,7 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
   bool _loading = true;
   int _todayNew = 0;
   int _unmatched = 0;
+  int _notified = 0;
   int _pendingClaims = 0;
   int _resolvedThisWeek = 0;
   List<Map<String, dynamic>> _recentCases = const [];
@@ -788,6 +808,7 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
       _unmatched = data
           .where((e) => (e['status'] as String?) == 'UNMATCHED')
           .length;
+      _notified = data.where((e) => (e['status'] as String?) == 'NOTIFIED').length;
       _pendingClaims = data.where((e) {
         final s = e['status'] as String?;
         return s == 'CLAIM_SUBMITTED' || s == 'VERIFIED';
@@ -824,27 +845,60 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
           ),
         ),
         const SizedBox(height: 16),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            _metricCard("Today's New Cases", _todayNew.toString(), Icons.today),
-            _metricCard(
-              'Unmatched Items',
-              _unmatched.toString(),
-              Icons.link_off,
-            ),
-            _metricCard(
-              'Pending Claims',
-              _pendingClaims.toString(),
-              Icons.pending_actions,
-            ),
-            _metricCard(
-              'Resolved This Week',
-              _resolvedThisWeek.toString(),
-              Icons.check_circle_outline,
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const spacing = 16.0;
+            final width = constraints.maxWidth;
+            final columns = width >= 1200
+                ? 5
+                : width >= 920
+                ? 4
+                : width >= 680
+                ? 3
+                : width >= 420
+                ? 2
+                : 1;
+            final cardWidth = columns == 1
+                ? width
+                : (width - (spacing * (columns - 1))) / columns;
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                _metricCard(
+                  "Today's New Cases",
+                  _todayNew.toString(),
+                  Icons.today,
+                  width: cardWidth,
+                ),
+                _metricCard(
+                  'Unmatched Items',
+                  _unmatched.toString(),
+                  Icons.link_off,
+                  width: cardWidth,
+                ),
+                _metricCard(
+                  'Notified',
+                  _notified.toString(),
+                  Icons.notifications_active_outlined,
+                  width: cardWidth,
+                ),
+                _metricCard(
+                  'Pending Claims',
+                  _pendingClaims.toString(),
+                  Icons.pending_actions,
+                  width: cardWidth,
+                ),
+                _metricCard(
+                  'Resolved This Week',
+                  _resolvedThisWeek.toString(),
+                  Icons.check_circle_outline,
+                  width: cardWidth,
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 20),
         _staffCard(
@@ -912,9 +966,9 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
     );
   }
 
-  Widget _metricCard(String title, String value, IconData icon) {
+  Widget _metricCard(String title, String value, IconData icon, {double? width}) {
     return Container(
-      width: 220,
+      width: width ?? 220,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
@@ -947,6 +1001,8 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimary,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 4),
           Text(
@@ -956,6 +1012,8 @@ class _StaffDashboardPageState extends State<_StaffDashboardPage> {
               color: Colors.grey[600],
               fontWeight: FontWeight.w600,
             ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -3092,6 +3150,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
   String _sector = 'Kimironko';
   DateTime _foundDate = DateTime.now();
   DateTime _lostDate = DateTime.now();
+  bool _recordInInventory = true;
   bool _busy = false;
   String? _lastCreatedReference;
   Uint8List? _photoBytes;
@@ -3179,6 +3238,10 @@ class _CreateCasePageState extends State<_CreateCasePage> {
     _drivingCategories.clear();
   }
 
+  void _resetInventoryTrackingPreference() {
+    _recordInInventory = _isFoundMode && _isSensitive;
+  }
+
   Future<void> _pickPhoto() async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -3239,6 +3302,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
           data: {
             'category': _category,
             'item_type': _itemType,
+            'record_in_inventory': _recordInInventory,
             'document_number': _isSensitive
                 ? _documentNumber.text.trim()
                 : null,
@@ -3352,6 +3416,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
       setState(() {
         _photoBytes = null;
         _photoName = null;
+        _resetInventoryTrackingPreference();
       });
     } on DioException catch (e) {
       if (!mounted) return;
@@ -3411,6 +3476,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                                   _recordMode = selection.first;
                                   _photoBytes = null;
                                   _photoName = null;
+                                  _resetInventoryTrackingPreference();
                                 });
                               },
                       ),
@@ -3456,6 +3522,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                                   _category = v;
                                   _itemType = _itemTypeOptions.first;
                                   _clearSensitiveDocumentExtras();
+                                  _resetInventoryTrackingPreference();
                                 });
                               }
                             },
@@ -3484,6 +3551,7 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                                   _itemType = v;
                                   _syncCategoryFromItemType(v);
                                   _clearSensitiveDocumentExtras();
+                                  _resetInventoryTrackingPreference();
                                 });
                               }
                             },
@@ -3707,6 +3775,28 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (_isFoundMode) ...[
+                      SwitchListTile.adaptive(
+                        value: _recordInInventory,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Record this item in inventory'),
+                        subtitle: Text(
+                          _recordInInventory
+                              ? 'Creates an IN entry now and tracks later OUT movement.'
+                              : 'Case will be saved without inventory ledger entries.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                        onChanged: _busy
+                            ? null
+                            : (value) {
+                                setState(() => _recordInInventory = value);
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (_isFoundMode)
                       Row(
                         children: [
@@ -4567,7 +4657,7 @@ class _InventorySummaryPage extends StatefulWidget {
 
 class _InventorySummaryPageState extends State<_InventorySummaryPage> {
   bool _loading = true;
-  List<Map<String, dynamic>> _summary = const [];
+  List<Map<String, dynamic>> _rows = const [];
 
   @override
   void initState() {
@@ -4579,41 +4669,137 @@ class _InventorySummaryPageState extends State<_InventorySummaryPage> {
     setState(() => _loading = true);
     final api = context.read<AuthController>().apiService.client;
     try {
-      final res = await api.get<List<dynamic>>('/reports/inventory');
-      _summary = (res.data ?? [])
+      final res = await api.get<List<dynamic>>('/reports/inventory/items');
+      _rows = (res.data ?? [])
           .map((e) => e as Map<String, dynamic>)
           .toList();
     } on DioException {
-      final res = await api.get<Map<String, dynamic>>(
-        '/cases',
-        queryParameters: {'pageSize': 500},
-      );
-      final rows = (res.data?['data'] as List<dynamic>? ?? const []);
-      final sensitive = rows
-          .where(
-            (item) => const {
-              'NATIONAL_ID',
-              'PASSPORT',
-              'DRIVING_LICENCE',
-              'BANK_CARD',
-              'STUDENT_CARD',
-            }.contains(item['item_type']),
-          )
-          .toList();
-      final inCount = sensitive.length;
-      final outCount = sensitive
-          .where((item) => item['status'] == 'RESOLVED')
-          .length;
-      _summary = [
-        {
-          'item_type': 'SENSITIVE_DOCS',
-          'in_count': inCount,
-          'out_count': outCount,
-          'currently_in_storage': inCount - outCount,
-        },
-      ];
+      _rows = const [];
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  String _inventoryDateLabel(String? rawDate) {
+    if (rawDate == null || rawDate.isEmpty) return '-';
+    final parsed = DateTime.tryParse(rawDate);
+    if (parsed == null) return rawDate;
+    return '${parsed.year.toString().padLeft(4, '0')}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
+  }
+
+  Widget _inventoryDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.grey[700],
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(value)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _printInventoryLedger() async {
+    final printed = await printDetails(
+      title: 'Inventory Ledger',
+      sections: _rows.map((row) {
+        return PrintSection(
+          title: '${row['reference_code'] ?? '-'} • ${row['movement_type'] ?? '-'}',
+          fields: [
+            MapEntry('Title', '${row['title'] ?? '-'}'),
+            MapEntry('Item Type', _formatEnumLabel('${row['item_type'] ?? '-'}')),
+            MapEntry('Movement', '${row['movement_type'] ?? '-'}'),
+            MapEntry('Status', _inventoryStatusLabel(row)),
+            MapEntry('District', '${row['district'] ?? '-'}'),
+            MapEntry('Sector', '${row['sector'] ?? '-'}'),
+            MapEntry('Moved At', _inventoryDateLabel(row['timestamp']?.toString())),
+            MapEntry('Handled By', '${row['handled_by_name'] ?? '-'}'),
+          ],
+        );
+      }).toList(),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          printed
+              ? 'Print dialog opened.'
+              : 'Printing is only available in the web browser view.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showInventoryCaseDetails(Map<String, dynamic> item) async {
+    Map<String, dynamic> data = item;
+    final api = context.read<AuthController>().apiService.client;
+
+    final caseId = item['case_id'];
+    if (caseId is num) {
+      try {
+        final res = await api.get<Map<String, dynamic>>('/cases/${caseId.toInt()}');
+        data = res.data ?? item;
+      } on DioException {
+        data = item;
+      }
+    }
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Case ${data['reference_code'] ?? item['reference_code'] ?? '-'}'),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _inventoryDetailRow('Status', _inventoryStatusLabel(data)),
+                _inventoryDetailRow('Item Type', _formatEnumLabel('${data['item_type'] ?? '-'}')),
+                _inventoryDetailRow('Title', '${data['title'] ?? '-'}'),
+                _inventoryDetailRow('District', '${data['district'] ?? '-'}'),
+                _inventoryDetailRow('Sector', '${data['sector'] ?? '-'}'),
+                _inventoryDetailRow('Movement', '${item['movement_type'] ?? '-'}'),
+                _inventoryDetailRow('Moved At', _inventoryDateLabel(item['timestamp']?.toString())),
+                _inventoryDetailRow('Handled By', '${item['handled_by_name'] ?? '-'}'),
+                _inventoryDetailRow('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
+                _inventoryDetailRow('Document', '${data['document_number'] ?? '-'}'),
+                if ('${item['notes'] ?? ''}'.trim().isNotEmpty)
+                  _inventoryDetailRow('Inventory Note', '${item['notes']}'),
+                const SizedBox(height: 12),
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[800],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text('${data['description'] ?? '-'}'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -4627,39 +4813,61 @@ class _InventorySummaryPageState extends State<_InventorySummaryPage> {
             : _staffViewportTableHeight(constraints, reservedHeight: 100);
         return _staffCard(
           title: 'Inventory Ledger',
-          action: IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh, size: 18),
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: _rows.isEmpty ? null : _printInventoryLedger,
+                icon: const Icon(Icons.print_outlined, size: 18),
+                tooltip: 'Print inventory',
+              ),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: 'Refresh',
+              ),
+            ],
           ),
           child: compact
               ? SingleChildScrollView(
                   child: SizedBox(
                     height: tableHeight,
                     child: PortalDataTable(
-                      minWidth: 720,
+                      minWidth: 1220,
                       emptyLabel: 'No inventory records found.',
                       columns: const [
+                        PortalTableColumn(label: 'Reference'),
+                        PortalTableColumn(label: 'Title'),
                         PortalTableColumn(label: 'Item Type'),
-                        PortalTableColumn(label: 'Items In', numeric: true),
-                        PortalTableColumn(label: 'Items Out', numeric: true),
-                        PortalTableColumn(label: 'In Storage', numeric: true),
+                        PortalTableColumn(label: 'Movement'),
+                        PortalTableColumn(label: 'Status'),
+                        PortalTableColumn(label: 'District'),
+                        PortalTableColumn(label: 'Sector'),
+                        PortalTableColumn(label: 'Moved At'),
+                        PortalTableColumn(label: 'Handled By'),
                       ],
-                      rows: _summary.map((row) {
+                      rows: _rows.map((row) {
                         return PortalTableRow(
+                          onTap: () => _showInventoryCaseDetails(row),
                           cells: [
+                            Text('${row['reference_code'] ?? '-'}'),
+                            Text(
+                              '${row['title'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             Text(
                               _formatEnumLabel(
                                 row['item_type']?.toString() ?? '-',
                               ),
                             ),
-                            Text('${row['in_count'] ?? 0}'),
-                            Text('${row['out_count'] ?? 0}'),
+                            Text('${row['movement_type'] ?? '-'}'),
+                            StatusChip(status: _inventoryStatusLabel(row)),
+                            Text('${row['district'] ?? '-'}'),
+                            Text('${row['sector'] ?? '-'}'),
+                            Text(_inventoryDateLabel(row['timestamp']?.toString())),
                             Text(
-                              '${row['currently_in_storage'] ?? 0}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
+                              '${row['handled_by_name'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         );
@@ -4670,30 +4878,41 @@ class _InventorySummaryPageState extends State<_InventorySummaryPage> {
               : SizedBox(
                   height: tableHeight,
                   child: PortalDataTable(
-                    minWidth: 720,
+                    minWidth: 1220,
                     emptyLabel: 'No inventory records found.',
                     columns: const [
+                      PortalTableColumn(label: 'Reference'),
+                      PortalTableColumn(label: 'Title'),
                       PortalTableColumn(label: 'Item Type'),
-                      PortalTableColumn(label: 'Items In', numeric: true),
-                      PortalTableColumn(label: 'Items Out', numeric: true),
-                      PortalTableColumn(label: 'In Storage', numeric: true),
+                      PortalTableColumn(label: 'Movement'),
+                      PortalTableColumn(label: 'Status'),
+                      PortalTableColumn(label: 'District'),
+                      PortalTableColumn(label: 'Sector'),
+                      PortalTableColumn(label: 'Moved At'),
+                      PortalTableColumn(label: 'Handled By'),
                     ],
-                    rows: _summary.map((row) {
+                    rows: _rows.map((row) {
                       return PortalTableRow(
+                        onTap: () => _showInventoryCaseDetails(row),
                         cells: [
+                          Text('${row['reference_code'] ?? '-'}'),
+                          Text(
+                            '${row['title'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           Text(
                             _formatEnumLabel(
                               row['item_type']?.toString() ?? '-',
                             ),
                           ),
-                          Text('${row['in_count'] ?? 0}'),
-                          Text('${row['out_count'] ?? 0}'),
+                          Text('${row['movement_type'] ?? '-'}'),
+                          StatusChip(status: _inventoryStatusLabel(row)),
+                          Text('${row['district'] ?? '-'}'),
+                          Text('${row['sector'] ?? '-'}'),
+                          Text(_inventoryDateLabel(row['timestamp']?.toString())),
                           Text(
-                            '${row['currently_in_storage'] ?? 0}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
+                            '${row['handled_by_name'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       );

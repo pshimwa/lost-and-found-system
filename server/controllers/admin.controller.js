@@ -27,7 +27,8 @@ const FOUND_CASE_FIELDS = [
   'finder_details',
   'last_notified_details',
   'resolution_details',
-  'document_details'
+  'document_details',
+  'inventory_tracking_enabled'
 ];
 
 const CLAIM_FIELDS = [
@@ -74,6 +75,26 @@ function stringifyAuditDetails(details) {
     return null;
   }
   return typeof details === 'string' ? details : JSON.stringify(details);
+}
+
+function parseBooleanInput(value, fallback = false) {
+  if (value === undefined || value === null || value === '') {
+    return fallback;
+  }
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  const normalized = String(value).trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(normalized)) {
+    return true;
+  }
+  if (['false', '0', 'no', 'off'].includes(normalized)) {
+    return false;
+  }
+  return fallback;
 }
 
 async function listUsers(req, res) {
@@ -434,7 +455,12 @@ async function restoreDeletedBackup(req, res) {
         }
       }
 
-      if (isSensitiveItemType(caseData.item_type) && String(caseData.status || '').toUpperCase() !== 'RESOLVED') {
+      const tracksInventory = caseData.inventory_tracking_enabled === undefined ||
+          caseData.inventory_tracking_enabled === null
+        ? isSensitiveItemType(caseData.item_type)
+        : parseBooleanInput(caseData.inventory_tracking_enabled, false);
+
+      if (tracksInventory && String(caseData.status || '').toUpperCase() !== 'RESOLVED') {
         await trx('inventory_ledger').insert({
           case_id: restoredCaseId,
           movement_type: 'IN',
