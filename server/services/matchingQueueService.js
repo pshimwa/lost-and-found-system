@@ -4,6 +4,7 @@ const { findRegistryMatch } = require('./matchingService');
 const { notifyCase, notifyLostCaseMatch } = require('./notificationService');
 const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { isSensitiveItemType } = require('../utils/validators');
+const { supportsCaseFreeze } = require('../utils/freezeSupport');
 
 const pendingFoundCaseIds = new Set();
 const pendingLostCaseIds = new Set();
@@ -13,6 +14,20 @@ let processing = false;
 let started = false;
 
 const SWEEP_INTERVAL_MS = Number(process.env.MATCH_SWEEP_MS || 60 * 1000);
+
+function isFrozenCase(caseRow) {
+  const value = caseRow?.is_frozen;
+  if (value === undefined || value === null || value === '') {
+    return false;
+  }
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  return ['true', '1', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+}
 
 function scheduleProcessing() {
   setImmediate(() => {
@@ -109,9 +124,22 @@ function lostCaseAlreadyProgressedPastNotify(status) {
   return ['NOTIFIED', 'RESOLVED', 'ARCHIVED'].includes(String(status || '').toUpperCase());
 }
 
-async function caseHasNotificationHistory(caseId) {
+async function caseHasSuccessfulNotification(caseId, recipients = []) {
+  const normalizedRecipients = Array.from(
+    new Set(
+      recipients
+        .map((entry) => String(entry || '').trim())
+        .filter((entry) => entry.length > 0)
+    )
+  );
+
+  if (normalizedRecipients.length === 0) {
+    return false;
+  }
+
   const row = await db('notifications')
-    .where({ case_id: caseId })
+    .where({ case_id: caseId, status: 'SENT' })
+    .whereIn('recipient', normalizedRecipients)
     .count({ count: '*' })
     .first();
   return Number(row?.count || 0) > 0;
@@ -176,6 +204,10 @@ async function findBestFoundMatchForLostCase(lostCase) {
     .whereNull('deleted_at')
     .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
     .andWhere({ category: lostCase.category, item_type: lostCase.item_type });
+
+  if (await supportsCaseFreeze()) {
+    baseQuery.where((builder) => builder.whereNull('is_frozen').orWhere('is_frozen', 0));
+  }
 
   if (isSensitiveItemType(lostCase.item_type) && lostCase.document_number) {
     return baseQuery
@@ -243,7 +275,7 @@ async function maybeNotifyRegistryMatch(foundCase, registryPerson) {
     return;
   }
 
-  if (await caseHasNotificationHistory(foundCase.id)) {
+  if (await caseHasSuccessfulNotification(foundCase.id, [registryPerson.phone, registryPerson.email])) {
     return;
   }
 
@@ -263,7 +295,7 @@ async function maybeNotifyLostMatch(foundCase, lostCase) {
     return;
   }
 
-  if (await caseHasNotificationHistory(foundCase.id)) {
+  if (await caseHasSuccessfulNotification(foundCase.id, [lostCase.reporter_phone, lostCase.reporter_email])) {
     return;
   }
 
@@ -289,7 +321,7 @@ async function processFoundCase(foundCaseId) {
   if (foundCase && foundCase.deleted_at) {
     return;
   }
-  if (!foundCase || foundCaseIsTerminal(foundCase.status)) {
+  if (!foundCase || foundCaseIsTerminal(foundCase.status) || isFrozenCase(foundCase)) {
     return;
   }
 
@@ -371,11 +403,17 @@ async function runLostCaseMatchNow(caseId) {
 }
 
 async function enqueueSweepCandidates() {
+  const foundQuery = db('found_cases')
+    .select('id')
+    .whereNull('deleted_at')
+    .whereNotIn('status', ['RESOLVED', 'ARCHIVED']);
+
+  if (await supportsCaseFreeze()) {
+    foundQuery.where((builder) => builder.whereNull('is_frozen').orWhere('is_frozen', 0));
+  }
+
   const [foundRows, lostRows] = await Promise.all([
-    db('found_cases')
-      .select('id')
-      .whereNull('deleted_at')
-      .whereNotIn('status', ['RESOLVED', 'ARCHIVED']),
+    foundQuery,
     db('lost_cases')
       .select('id')
       .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])

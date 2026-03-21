@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:app/core/auth/auth_controller.dart';
 import 'package:app/core/constants/app_colors.dart';
@@ -7,10 +8,12 @@ import 'package:app/core/constants/rwanda_locations.dart';
 import 'package:app/core/models/models.dart';
 import 'package:app/core/utils/photo_url.dart';
 import 'package:app/core/utils/print_helper.dart';
+import 'package:app/shared/utils/document_input_validation.dart';
 import 'package:app/shared/widgets/hover_list_tile.dart';
 import 'package:app/shared/widgets/portal_data_table.dart';
 import 'package:app/shared/widgets/status_chip.dart';
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -1062,6 +1065,9 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     final reporterEmailCtrl = TextEditingController(
       text: '${data['reporter_email'] ?? ''}',
     );
+    Uint8List? selectedPhotoBytes;
+    String? selectedPhotoName;
+    final currentPhotoPath = data['photo_path']?.toString();
 
     String category = originalCategory;
     String itemType = originalItemType;
@@ -1151,6 +1157,18 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           isFoundCase ? '/cases/$recordId' : '/lost-cases/$recordId',
           data: payload,
         );
+        if (selectedPhotoBytes != null) {
+          await api.post(
+            isFoundCase ? '/cases/$recordId/photo' : '/lost-cases/$recordId/photo',
+            data: FormData.fromMap({
+              'photo': MultipartFile.fromBytes(
+                selectedPhotoBytes!,
+                filename: selectedPhotoName ??
+                    (isFoundCase ? 'edited-item-photo.jpg' : 'edited-lost-item-photo.jpg'),
+              ),
+            }),
+          );
+        }
         updated = true;
         if (!mounted) return;
         dialogNavigator.pop();
@@ -1262,11 +1280,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                         if (sensitive) ...[
                           TextFormField(
                             controller: documentNumberCtrl,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
                             decoration: inputDecoration('Document Number'),
                             validator: (value) =>
-                                value == null || value.trim().isEmpty
-                                ? 'Required'
-                                : null,
+                                validateSensitiveDocumentNumberForUi(
+                                  itemType,
+                                  value,
+                                ),
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
@@ -1370,6 +1390,101 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                           maxLines: 3,
                           decoration: inputDecoration('Description'),
                         ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Item Photo',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      try {
+                                        final result = await FilePicker.platform.pickFiles(
+                                          allowMultiple: false,
+                                          type: FileType.custom,
+                                          allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+                                          withData: true,
+                                        );
+                                        if (result == null || result.files.isEmpty) {
+                                          return;
+                                        }
+                                        final picked = result.files.single;
+                                        if (picked.bytes == null || picked.bytes!.isEmpty) {
+                                          return;
+                                        }
+                                        setModalState(() {
+                                          selectedPhotoBytes = picked.bytes;
+                                          selectedPhotoName = picked.name;
+                                        });
+                                      } catch (_) {
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(this.context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Image selection failed. Try a full restart if plugin changes were recent.'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                              label: Text(
+                                selectedPhotoBytes == null ? 'Choose Image' : 'Replace Image',
+                              ),
+                            ),
+                            if (selectedPhotoBytes != null)
+                              TextButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : () {
+                                        setModalState(() {
+                                          selectedPhotoBytes = null;
+                                          selectedPhotoName = null;
+                                        });
+                                      },
+                                icon: const Icon(Icons.close, size: 16),
+                                label: const Text('Clear'),
+                              ),
+                          ],
+                        ),
+                        if (selectedPhotoBytes != null) ...[
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              selectedPhotoBytes!,
+                              height: 180,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          if (selectedPhotoName != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              selectedPhotoName!,
+                              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                            ),
+                          ],
+                        ] else if ((currentPhotoPath?.isNotEmpty ?? false)) ...[
+                          const SizedBox(height: 10),
+                          _adminCasePhotoPreview(
+                            this.context,
+                            currentPhotoPath,
+                            height: 180,
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         Row(
                           children: [
@@ -1657,6 +1772,12 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       case 'ESCALATED':
         label = 'Claimed';
         snapshot = claim;
+        if (snapshot == null && resolved != null) {
+          snapshot = resolved;
+          if (status == 'VERIFIED' || status == 'READY_FOR_PICKUP') {
+            label = 'Verified To';
+          }
+        }
         break;
       default:
         break;
@@ -2361,6 +2482,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         ? '-'
         : _claimProofSummary(latestClaim);
     final status = '${data['status'] ?? item.status}';
+    final isFrozen = data['is_frozen'] == true || data['is_frozen'] == 1;
     final matchedName = data['matched_full_name']?.toString();
     final matchedPhone = data['matched_phone']?.toString();
     final matchedEmail = data['matched_email']?.toString();
@@ -2370,6 +2492,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     final canNotify =
         matchedName != null &&
         hasMatchedContact &&
+        !isFrozen &&
         !const {'RESOLVED', 'ESCALATED', 'ARCHIVED'}.contains(status);
     final canVerify = const {
       'MATCHED',
@@ -2517,6 +2640,10 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                             'Matched Person',
                             '${data['matched_full_name'] ?? '-'}',
                           ),
+                          MapEntry('Workflow Freeze', isFrozen ? 'Frozen' : 'Active'),
+                          if (isFrozen &&
+                              '${data['freeze_reason'] ?? ''}'.trim().isNotEmpty)
+                            MapEntry('Freeze Reason', '${data['freeze_reason']}'),
                           MapEntry(
                             'Description',
                             '${data['description'] ?? '-'}',
@@ -2734,6 +2861,28 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                     onPressed: () => _printCaseDetails(data, latestClaim),
                     icon: const Icon(Icons.print_outlined, size: 16),
                     label: const Text('Print'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => _runCaseAction(
+                      action: () => api.post(
+                        '/cases/${item.id}/freeze',
+                        data: {
+                          'frozen': !isFrozen,
+                          'reason': !isFrozen
+                              ? 'Frozen from admin portal'
+                              : 'Unfrozen from admin portal',
+                        },
+                      ),
+                      successMessage: !isFrozen
+                          ? 'Case frozen. Public visibility and automatic matching are paused.'
+                          : 'Case unfrozen. Automatic matching is active again.',
+                    ),
+                    icon: Icon(
+                      isFrozen ? Icons.play_circle_outline : Icons.pause_circle_outline,
+                      size: 16,
+                    ),
+                    label: Text(isFrozen ? 'Unfreeze Item' : 'Freeze Item'),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
@@ -3045,6 +3194,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         );
       },
     );
+    await Future<void>.delayed(kThemeAnimationDuration);
     registrySearchCtrl.dispose();
   }
 
@@ -3282,6 +3432,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       },
     );
 
+    await Future<void>.delayed(kThemeAnimationDuration);
     manualNameCtrl.dispose();
     manualPhoneCtrl.dispose();
     manualEmailCtrl.dispose();
@@ -5438,6 +5589,8 @@ class _UserManagementPageState extends State<_UserManagementPage> {
       ),
     );
 
+    // Let the dialog route finish detaching its field listeners before disposal.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     fullNameCtrl.dispose();
     emailCtrl.dispose();
     passwordCtrl.dispose();
@@ -5815,6 +5968,7 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
                       TextFormField(
                         controller: documentNumberCtrl,
                         enabled: !saving,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: InputDecoration(
                           labelText: 'Document Number',
                           border: OutlineInputBorder(
@@ -5822,9 +5976,11 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
                           ),
                           isDense: true,
                         ),
-                        validator: (value) => (value == null || value.trim().isEmpty)
-                            ? 'Document number is required'
-                            : null,
+                        validator: (value) =>
+                            validateSensitiveDocumentNumberForUi(
+                              documentType,
+                              value,
+                            ),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
@@ -5934,6 +6090,7 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
       },
     );
 
+    await Future<void>.delayed(kThemeAnimationDuration);
     documentNumberCtrl.dispose();
     fullNameCtrl.dispose();
     phoneCtrl.dispose();

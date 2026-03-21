@@ -1,16 +1,14 @@
 const db = require('../config/database');
-const { makeVoiceCall, sendSms } = require('./twilioService');
+const { sendSms } = require('./twilioService');
 const { sendEmail } = require('./mailerService');
 const { maskDocument } = require('../utils/maskDocument');
 const {
   buildRegistrySnapshot,
   buildLostReportSnapshot,
+  buildManualSnapshot,
+  parseSnapshot,
   serializeSnapshot
 } = require('../utils/personSnapshots');
-
-function buildVoiceScript(caseRow, person) {
-  return `Hello ${person.full_name}. Your ${caseRow.item_type} with number ending in ${maskDocument(caseRow.document_number || '').slice(-4)} has been found at ${caseRow.district}, ${caseRow.sector}. Please visit ${caseRow.pickup_point_name} to collect it. Thank you.`;
-}
 
 function buildSmsMessage(caseRow) {
   return `Lost&Found: ${caseRow.item_type} ref ${caseRow.reference_code} found at ${caseRow.district}/${caseRow.sector}. Pickup: ${caseRow.pickup_point_name}.`;
@@ -24,10 +22,6 @@ function buildEmailTemplate(caseRow, person) {
   };
 }
 
-function buildLostMatchVoiceScript(foundCase, lostCase) {
-  return `Hello ${lostCase.reporter_name}. An item matching your lost report ${lostCase.reference_code} has been found. Reference ${foundCase.reference_code}. Please visit ${foundCase.pickup_point_name} in ${foundCase.district}, ${foundCase.sector}.`;
-}
-
 function buildLostMatchSms(foundCase, lostCase) {
   return `Lost&Found: A match was found for your lost report ${lostCase.reference_code}. Found item ref ${foundCase.reference_code}. Pickup: ${foundCase.pickup_point_name}, ${foundCase.district}/${foundCase.sector}.`;
 }
@@ -38,6 +32,151 @@ function buildLostMatchEmail(foundCase, lostCase) {
     text: `Hello ${lostCase.reporter_name}, an item matching your lost report ${lostCase.reference_code} has been found. Found item reference: ${foundCase.reference_code}. Pickup point: ${foundCase.pickup_point_name}, ${foundCase.district} ${foundCase.sector}.`,
     html: `<p>Hello <strong>${lostCase.reporter_name}</strong>,</p><p>An item matching your lost report <strong>${lostCase.reference_code}</strong> has been found.</p><p>Found item reference: <strong>${foundCase.reference_code}</strong><br/>Pickup point: <strong>${foundCase.pickup_point_name}</strong><br/>Location: ${foundCase.district}, ${foundCase.sector}</p>`
   };
+}
+
+function buildFinderMatchSms(caseRow, finder) {
+  const recipientName = finder?.name || 'Reporter';
+  return `Lost&Found: Hello ${recipientName}. The item you brought in, ref ${caseRow.reference_code}, now has a matched owner report. Staff will continue the release process.`;
+}
+
+function buildFinderMatchEmail(caseRow, finder) {
+  const recipientName = finder?.name || 'Reporter';
+  return {
+    subject: `Matched item update - ${caseRow.reference_code}`,
+    text: `Hello ${recipientName}, the item you brought in with reference ${caseRow.reference_code} now has a matched owner report. Staff will continue the release process.`,
+    html: `<p>Hello <strong>${recipientName}</strong>,</p><p>The item you brought in with reference <strong>${caseRow.reference_code}</strong> now has a matched owner report.</p><p>Staff will continue the release process.</p>`
+  };
+}
+
+function buildFinderResolvedSms(caseRow, finder) {
+  const recipientName = finder?.name || 'Reporter';
+  return `Lost&Found: Hello ${recipientName}. The item you brought in, ref ${caseRow.reference_code}, was resolved successfully and returned to the owner. Thank you.`;
+}
+
+function buildFinderResolvedEmail(caseRow, finder) {
+  const recipientName = finder?.name || 'Reporter';
+  return {
+    subject: `Item resolved successfully - ${caseRow.reference_code}`,
+    text: `Hello ${recipientName}, the item you brought in with reference ${caseRow.reference_code} was resolved successfully and returned to the owner. Thank you.`,
+    html: `<p>Hello <strong>${recipientName}</strong>,</p><p>The item you brought in with reference <strong>${caseRow.reference_code}</strong> was resolved successfully and returned to the owner.</p><p>Thank you.</p>`
+  };
+}
+
+function buildOwnerResolvedSms(caseRow, recipient) {
+  const recipientName = recipient?.name || 'Owner';
+  return `Lost&Found: Hello ${recipientName}. Your item ref ${caseRow.reference_code} was handed over successfully and this case is now resolved.`;
+}
+
+function buildOwnerResolvedEmail(caseRow, recipient) {
+  const recipientName = recipient?.name || 'Owner';
+  return {
+    subject: `Item handover completed - ${caseRow.reference_code}`,
+    text: `Hello ${recipientName}, your item with reference ${caseRow.reference_code} was handed over successfully and this case is now resolved.`,
+    html: `<p>Hello <strong>${recipientName}</strong>,</p><p>Your item with reference <strong>${caseRow.reference_code}</strong> was handed over successfully and this case is now resolved.</p>`
+  };
+}
+
+async function sendSmsNotification({
+  caseId,
+  to,
+  body,
+  recipientDetails,
+  audience
+}) {
+  if (!to) {
+    return {
+      channel: 'SMS',
+      audience,
+      sent: false,
+      status: 'FAILED',
+      error: 'No phone number available'
+    };
+  }
+
+  try {
+    const smsResult = await sendSms({ to, body });
+    const smsStatus = smsResult.sent ? 'SENT' : 'FAILED';
+    await logNotification({
+      caseId,
+      channel: 'SMS',
+      recipient: to,
+      recipientDetails,
+      message: body,
+      sid: smsResult.sid,
+      status: smsStatus
+    });
+    return { channel: 'SMS', audience, ...smsResult, status: smsStatus };
+  } catch (error) {
+    await logNotification({
+      caseId,
+      channel: 'SMS',
+      recipient: to,
+      recipientDetails,
+      message: body,
+      status: 'FAILED'
+    });
+    return {
+      channel: 'SMS',
+      audience,
+      sent: false,
+      status: 'FAILED',
+      error: error.message
+    };
+  }
+}
+
+async function sendEmailNotification({
+  caseId,
+  to,
+  emailPayload,
+  recipientDetails,
+  audience
+}) {
+  if (!to) {
+    return {
+      channel: 'EMAIL',
+      audience,
+      sent: false,
+      status: 'FAILED',
+      error: 'No email available'
+    };
+  }
+
+  try {
+    const emailResult = await sendEmail({
+      to,
+      subject: emailPayload.subject,
+      text: emailPayload.text,
+      html: emailPayload.html
+    });
+    const emailStatus = emailResult.sent ? 'SENT' : 'FAILED';
+    await logNotification({
+      caseId,
+      channel: 'EMAIL',
+      recipient: to,
+      recipientDetails,
+      message: emailPayload.text,
+      sid: emailResult.messageId,
+      status: emailStatus
+    });
+    return { channel: 'EMAIL', audience, ...emailResult, status: emailStatus };
+  } catch (error) {
+    await logNotification({
+      caseId,
+      channel: 'EMAIL',
+      recipient: to,
+      recipientDetails,
+      message: emailPayload.text,
+      status: 'FAILED'
+    });
+    return {
+      channel: 'EMAIL',
+      audience,
+      sent: false,
+      status: 'FAILED',
+      error: error.message
+    };
+  }
 }
 
 async function logNotification({
@@ -64,235 +203,227 @@ async function logNotification({
 
 async function notifyCase(caseRow, person) {
   const results = [];
-  const hasPhone = Boolean(person.phone);
-  const hasEmail = Boolean(person.email);
+  const finderDetails = parseSnapshot(caseRow.finder_details);
   const recipientDetails = buildRegistrySnapshot(person);
 
-  if (!hasPhone && !hasEmail) {
-    throw new Error('Matched person has no phone or email for notification');
+  if (!person?.phone && !person?.email) {
+    return [{
+      channel: 'CONTACT',
+      sent: false,
+      status: 'FAILED',
+      error: 'Matched person has no contact details for notification'
+    }];
   }
 
-  if (hasPhone) {
-    const voiceText = buildVoiceScript(caseRow, person);
-    const voiceTwiml = `<Response><Say>${voiceText}</Say></Response>`;
-
-    try {
-      const voiceResult = await makeVoiceCall({ to: person.phone, twiml: voiceTwiml });
-      const voiceStatus = voiceResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'VOICE',
-        recipient: person.phone,
-        recipientDetails,
-        message: voiceText,
-        sid: voiceResult.sid,
-        status: voiceStatus
-      });
-      results.push({ channel: 'VOICE', ...voiceResult, status: voiceStatus });
-    } catch (error) {
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'VOICE',
-        recipient: person.phone,
-        recipientDetails,
-        message: voiceText,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'VOICE', sent: false, status: 'FAILED', error: error.message });
-    }
-
-    const smsBody = buildSmsMessage(caseRow);
-    try {
-      const smsResult = await sendSms({ to: person.phone, body: smsBody });
-      const smsStatus = smsResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'SMS',
-        recipient: person.phone,
-        recipientDetails,
-        message: smsBody,
-        sid: smsResult.sid,
-        status: smsStatus
-      });
-      results.push({ channel: 'SMS', ...smsResult, status: smsStatus });
-    } catch (error) {
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'SMS',
-        recipient: person.phone,
-        recipientDetails,
-        message: smsBody,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'SMS', sent: false, status: 'FAILED', error: error.message });
-    }
+  let ownerDelivered = false;
+  const ownerSmsResult = await sendSmsNotification({
+    caseId: caseRow.id,
+    to: person.phone,
+    body: buildSmsMessage(caseRow),
+    recipientDetails,
+    audience: 'OWNER'
+  });
+  if (person.phone) {
+    results.push(ownerSmsResult);
+    ownerDelivered = ownerDelivered || ownerSmsResult.sent == true;
   }
 
-  if (hasEmail) {
-    const emailPayload = buildEmailTemplate(caseRow, person);
-    try {
-      const emailResult = await sendEmail({
-        to: person.email,
-        subject: emailPayload.subject,
-        text: emailPayload.text,
-        html: emailPayload.html
-      });
-      const emailStatus = emailResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'EMAIL',
-        recipient: person.email,
-        recipientDetails,
-        message: emailPayload.text,
-        sid: emailResult.messageId,
-        status: emailStatus
-      });
-      results.push({ channel: 'EMAIL', ...emailResult, status: emailStatus });
-    } catch (error) {
-      await logNotification({
-        caseId: caseRow.id,
-        channel: 'EMAIL',
-        recipient: person.email,
-        recipientDetails,
-        message: emailPayload.text,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'EMAIL', sent: false, status: 'FAILED', error: error.message });
-    }
-  }
-
-  await db('found_cases')
-    .where({ id: caseRow.id })
-    .update({
-      status: 'NOTIFIED',
-      last_notified_details: serializeSnapshot(recipientDetails),
-      updated_at: new Date().toISOString()
+  if (person.email) {
+    const ownerEmailResult = await sendEmailNotification({
+      caseId: caseRow.id,
+      recipientDetails,
+      to: person.email,
+      emailPayload: buildEmailTemplate(caseRow, person),
+      audience: 'OWNER'
     });
+    results.push(ownerEmailResult);
+    ownerDelivered = ownerDelivered || ownerEmailResult.sent == true;
+  }
+
+  if (finderDetails?.phone || finderDetails?.email) {
+    const finderRecipientDetails = buildManualSnapshot(finderDetails, {
+      source: finderDetails.source || 'FINDER',
+      source_label: finderDetails.source_label || 'Finder / Brought By'
+    });
+    if (finderDetails.phone) {
+      results.push(await sendSmsNotification({
+        caseId: caseRow.id,
+        to: finderDetails.phone,
+        body: buildFinderMatchSms(caseRow, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER'
+      }));
+    }
+    if (finderDetails.email) {
+      results.push(await sendEmailNotification({
+        caseId: caseRow.id,
+        to: finderDetails.email,
+        emailPayload: buildFinderMatchEmail(caseRow, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER'
+      }));
+    }
+  }
+
+  if (ownerDelivered) {
+    await db('found_cases')
+      .where({ id: caseRow.id })
+      .update({
+        status: 'NOTIFIED',
+        last_notified_details: serializeSnapshot(recipientDetails),
+        updated_at: new Date().toISOString()
+      });
+  }
 
   return results;
 }
 
 async function notifyLostCaseMatch(foundCase, lostCase) {
   const results = [];
-  const hasPhone = Boolean(lostCase.reporter_phone);
-  const hasEmail = Boolean(lostCase.reporter_email);
+  const finderDetails = parseSnapshot(foundCase.finder_details);
   const recipientDetails = buildLostReportSnapshot(lostCase);
 
-  if (!hasPhone && !hasEmail) {
-    throw new Error('Lost report has no phone or email for notification');
+  if (!lostCase?.reporter_phone && !lostCase?.reporter_email) {
+    return [{
+      channel: 'CONTACT',
+      sent: false,
+      status: 'FAILED',
+      error: 'Lost report has no contact details for notification'
+    }];
   }
 
-  if (hasPhone) {
-    const voiceText = buildLostMatchVoiceScript(foundCase, lostCase);
-    const voiceTwiml = `<Response><Say>${voiceText}</Say></Response>`;
-
-    try {
-      const voiceResult = await makeVoiceCall({ to: lostCase.reporter_phone, twiml: voiceTwiml });
-      const voiceStatus = voiceResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
-        caseId: foundCase.id,
-        channel: 'VOICE',
-        recipient: lostCase.reporter_phone,
-        recipientDetails,
-        message: voiceText,
-        sid: voiceResult.sid,
-        status: voiceStatus
-      });
-      results.push({ channel: 'VOICE', ...voiceResult, status: voiceStatus });
-    } catch (error) {
-      await logNotification({
-        caseId: foundCase.id,
-        channel: 'VOICE',
-        recipient: lostCase.reporter_phone,
-        recipientDetails,
-        message: voiceText,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'VOICE', sent: false, status: 'FAILED', error: error.message });
-    }
-
-    const smsBody = buildLostMatchSms(foundCase, lostCase);
-    try {
-      const smsResult = await sendSms({ to: lostCase.reporter_phone, body: smsBody });
-      const smsStatus = smsResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
-        caseId: foundCase.id,
-        channel: 'SMS',
-        recipient: lostCase.reporter_phone,
-        recipientDetails,
-        message: smsBody,
-        sid: smsResult.sid,
-        status: smsStatus
-      });
-      results.push({ channel: 'SMS', ...smsResult, status: smsStatus });
-    } catch (error) {
-      await logNotification({
-        caseId: foundCase.id,
-        channel: 'SMS',
-        recipient: lostCase.reporter_phone,
-        recipientDetails,
-        message: smsBody,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'SMS', sent: false, status: 'FAILED', error: error.message });
-    }
+  let ownerDelivered = false;
+  if (lostCase.reporter_phone) {
+    const ownerSmsResult = await sendSmsNotification({
+      caseId: foundCase.id,
+      to: lostCase.reporter_phone,
+      body: buildLostMatchSms(foundCase, lostCase),
+      recipientDetails,
+      audience: 'OWNER'
+    });
+    results.push(ownerSmsResult);
+    ownerDelivered = ownerDelivered || ownerSmsResult.sent == true;
   }
 
-  if (hasEmail) {
-    const emailPayload = buildLostMatchEmail(foundCase, lostCase);
-    try {
-      const emailResult = await sendEmail({
-        to: lostCase.reporter_email,
-        subject: emailPayload.subject,
-        text: emailPayload.text,
-        html: emailPayload.html
-      });
-      const emailStatus = emailResult.sent ? 'SENT' : 'FAILED';
-      await logNotification({
+  if (lostCase.reporter_email) {
+    const ownerEmailResult = await sendEmailNotification({
+      caseId: foundCase.id,
+      to: lostCase.reporter_email,
+      emailPayload: buildLostMatchEmail(foundCase, lostCase),
+      recipientDetails,
+      audience: 'OWNER'
+    });
+    results.push(ownerEmailResult);
+    ownerDelivered = ownerDelivered || ownerEmailResult.sent == true;
+  }
+
+  if (finderDetails?.phone || finderDetails?.email) {
+    const finderRecipientDetails = buildManualSnapshot(finderDetails, {
+      source: finderDetails.source || 'FINDER',
+      source_label: finderDetails.source_label || 'Finder / Brought By'
+    });
+    if (finderDetails.phone) {
+      results.push(await sendSmsNotification({
         caseId: foundCase.id,
-        channel: 'EMAIL',
-        recipient: lostCase.reporter_email,
-        recipientDetails,
-        message: emailPayload.text,
-        sid: emailResult.messageId,
-        status: emailStatus
-      });
-      results.push({ channel: 'EMAIL', ...emailResult, status: emailStatus });
-    } catch (error) {
-      await logNotification({
+        to: finderDetails.phone,
+        body: buildFinderMatchSms(foundCase, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER'
+      }));
+    }
+    if (finderDetails.email) {
+      results.push(await sendEmailNotification({
         caseId: foundCase.id,
-        channel: 'EMAIL',
-        recipient: lostCase.reporter_email,
-        recipientDetails,
-        message: emailPayload.text,
-        status: 'FAILED'
-      });
-      results.push({ channel: 'EMAIL', sent: false, status: 'FAILED', error: error.message });
+        to: finderDetails.email,
+        emailPayload: buildFinderMatchEmail(foundCase, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER'
+      }));
     }
   }
 
-  await db.transaction(async (trx) => {
-    await trx('found_cases')
-      .where({ id: foundCase.id })
-      .update({
-        status: 'NOTIFIED',
-        last_notified_details: serializeSnapshot(recipientDetails),
-        updated_at: new Date().toISOString()
-      });
+  if (ownerDelivered) {
+    await db.transaction(async (trx) => {
+      await trx('found_cases')
+        .where({ id: foundCase.id })
+        .update({
+          status: 'NOTIFIED',
+          last_notified_details: serializeSnapshot(recipientDetails),
+          updated_at: new Date().toISOString()
+        });
 
-    await trx('lost_cases')
-      .where({ id: lostCase.id })
-      .update({
-        status: 'NOTIFIED',
-        notified_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      });
-  });
+      await trx('lost_cases')
+        .where({ id: lostCase.id })
+        .update({
+          status: 'NOTIFIED',
+          notified_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+    });
+  }
+
+  return results;
+}
+
+async function notifyCaseResolved(caseRow) {
+  const resolutionDetails = parseSnapshot(caseRow.resolution_details);
+  const finderDetails = parseSnapshot(caseRow.finder_details);
+  if (!resolutionDetails && !finderDetails) {
+    return [];
+  }
+
+  const results = [];
+
+  if (resolutionDetails?.phone) {
+    results.push(await sendSmsNotification({
+      caseId: caseRow.id,
+      to: resolutionDetails.phone,
+      body: buildOwnerResolvedSms(caseRow, resolutionDetails),
+      recipientDetails: resolutionDetails,
+      audience: 'OWNER_RESOLVED'
+    }));
+  }
+
+  if (resolutionDetails?.email) {
+    results.push(await sendEmailNotification({
+      caseId: caseRow.id,
+      to: resolutionDetails.email,
+      emailPayload: buildOwnerResolvedEmail(caseRow, resolutionDetails),
+      recipientDetails: resolutionDetails,
+      audience: 'OWNER_RESOLVED'
+    }));
+  }
+
+  if (finderDetails?.phone || finderDetails?.email) {
+    const finderRecipientDetails = buildManualSnapshot(finderDetails, {
+      source: finderDetails.source || 'FINDER',
+      source_label: finderDetails.source_label || 'Finder / Brought By'
+    });
+    if (finderDetails.phone) {
+      results.push(await sendSmsNotification({
+        caseId: caseRow.id,
+        to: finderDetails.phone,
+        body: buildFinderResolvedSms(caseRow, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER_RESOLVED'
+      }));
+    }
+    if (finderDetails.email) {
+      results.push(await sendEmailNotification({
+        caseId: caseRow.id,
+        to: finderDetails.email,
+        emailPayload: buildFinderResolvedEmail(caseRow, finderDetails),
+        recipientDetails: finderRecipientDetails,
+        audience: 'FINDER_RESOLVED'
+      }));
+    }
+  }
 
   return results;
 }
 
 module.exports = {
   notifyCase,
-  notifyLostCaseMatch
+  notifyLostCaseMatch,
+  notifyCaseResolved
 };

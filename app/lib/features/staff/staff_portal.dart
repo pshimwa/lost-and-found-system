@@ -8,6 +8,7 @@ import 'package:app/core/constants/rwanda_locations.dart';
 import 'package:app/core/models/models.dart';
 import 'package:app/core/utils/photo_url.dart';
 import 'package:app/core/utils/print_helper.dart';
+import 'package:app/shared/utils/document_input_validation.dart';
 import 'package:app/shared/widgets/hover_list_tile.dart';
 import 'package:app/shared/widgets/portal_data_table.dart';
 import 'package:app/shared/widgets/status_chip.dart';
@@ -74,6 +75,18 @@ class _StaffPortalState extends State<StaffPortal> {
         activeIcon: Icons.inventory_2,
         label: 'Inventory',
         page: const _InventorySummaryPage(),
+      ),
+      _NavItem(
+        icon: Icons.campaign_outlined,
+        activeIcon: Icons.campaign,
+        label: 'Reporters',
+        page: const _PersonTrackingPage(mode: _TrackedPersonMode.reporter),
+      ),
+      _NavItem(
+        icon: Icons.verified_user_outlined,
+        activeIcon: Icons.verified_user,
+        label: 'Owners',
+        page: const _PersonTrackingPage(mode: _TrackedPersonMode.owner),
       ),
       _NavItem(
         icon: Icons.account_circle_outlined,
@@ -293,11 +306,16 @@ class _StaffPortalState extends State<StaffPortal> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child:
-                destinations[_selectedIndex > destinations.length - 1
-                        ? 0
-                        : _selectedIndex]
-                    .page,
+            child: KeyedSubtree(
+              key: ValueKey<int>(
+                _selectedIndex > destinations.length - 1 ? 0 : _selectedIndex,
+              ),
+              child:
+                  destinations[_selectedIndex > destinations.length - 1
+                          ? 0
+                          : _selectedIndex]
+                      .page,
+            ),
           ),
         ),
       ],
@@ -310,11 +328,16 @@ class _StaffPortalState extends State<StaffPortal> {
   ) {
     return Padding(
       padding: const EdgeInsets.all(16),
-      child:
-          destinations[_selectedIndex > destinations.length - 1
-                  ? 0
-                  : _selectedIndex]
-              .page,
+      child: KeyedSubtree(
+        key: ValueKey<int>(
+          _selectedIndex > destinations.length - 1 ? 0 : _selectedIndex,
+        ),
+        child:
+            destinations[_selectedIndex > destinations.length - 1
+                    ? 0
+                    : _selectedIndex]
+                .page,
+      ),
     );
   }
 }
@@ -652,6 +675,12 @@ Widget _peopleSummaryCell({
     case 'ESCALATED':
       label = 'Claimed';
       snapshot = claim;
+      if (snapshot == null && resolved != null) {
+        snapshot = resolved;
+        if (status == 'VERIFIED' || status == 'READY_FOR_PICKUP') {
+          label = 'Verified To';
+        }
+      }
       break;
     default:
       break;
@@ -1194,6 +1223,9 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
     final reporterEmailCtrl = TextEditingController(
       text: '${data['reporter_email'] ?? ''}',
     );
+    Uint8List? selectedPhotoBytes;
+    String? selectedPhotoName;
+    final currentPhotoPath = data['photo_path']?.toString();
 
     String category = originalCategory;
     String itemType = originalItemType;
@@ -1275,6 +1307,18 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
           isFoundCase ? '/cases/$recordId' : '/lost-cases/$recordId',
           data: payload,
         );
+        if (selectedPhotoBytes != null) {
+          await api.post(
+            isFoundCase ? '/cases/$recordId/photo' : '/lost-cases/$recordId/photo',
+            data: FormData.fromMap({
+              'photo': MultipartFile.fromBytes(
+                selectedPhotoBytes!,
+                filename: selectedPhotoName ??
+                    (isFoundCase ? 'edited-item-photo.jpg' : 'edited-lost-item-photo.jpg'),
+              ),
+            }),
+          );
+        }
         updated = true;
         if (!mounted) return;
         dialogNavigator.pop();
@@ -1386,13 +1430,15 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                         if (sensitive) ...[
                           TextFormField(
                             controller: documentNumberCtrl,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
                             decoration: _staffInputDecoration(
                               'Document Number',
                             ),
                             validator: (value) =>
-                                value == null || value.trim().isEmpty
-                                ? 'Required'
-                                : null,
+                                validateSensitiveDocumentNumberForUi(
+                                  itemType,
+                                  value,
+                                ),
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
@@ -1487,6 +1533,101 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                           maxLines: 3,
                           decoration: _staffInputDecoration('Description'),
                         ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Item Photo',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      try {
+                                        final result = await FilePicker.platform.pickFiles(
+                                          allowMultiple: false,
+                                          type: FileType.custom,
+                                          allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+                                          withData: true,
+                                        );
+                                        if (result == null || result.files.isEmpty) {
+                                          return;
+                                        }
+                                        final picked = result.files.single;
+                                        if (picked.bytes == null || picked.bytes!.isEmpty) {
+                                          return;
+                                        }
+                                        setModalState(() {
+                                          selectedPhotoBytes = picked.bytes;
+                                          selectedPhotoName = picked.name;
+                                        });
+                                      } catch (_) {
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(this.context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Image selection failed. Try a full restart if plugin changes were recent.'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                              label: Text(
+                                selectedPhotoBytes == null ? 'Choose Image' : 'Replace Image',
+                              ),
+                            ),
+                            if (selectedPhotoBytes != null)
+                              TextButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : () {
+                                        setModalState(() {
+                                          selectedPhotoBytes = null;
+                                          selectedPhotoName = null;
+                                        });
+                                      },
+                                icon: const Icon(Icons.close, size: 16),
+                                label: const Text('Clear'),
+                              ),
+                          ],
+                        ),
+                        if (selectedPhotoBytes != null) ...[
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              selectedPhotoBytes!,
+                              height: 180,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          if (selectedPhotoName != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              selectedPhotoName!,
+                              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                            ),
+                          ],
+                        ] else if ((currentPhotoPath?.isNotEmpty ?? false)) ...[
+                          const SizedBox(height: 10),
+                          _staffCasePhotoPreview(
+                            this.context,
+                            currentPhotoPath,
+                            height: 180,
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         Row(
                           children: [
@@ -1704,7 +1845,9 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
   }
 
   Future<void> _showCaseDetails(int caseId) async {
-    final api = context.read<AuthController>().apiService.client;
+    final auth = context.read<AuthController>();
+    final api = auth.apiService.client;
+    final currentUserId = auth.user?.id;
     final response = await api.get<Map<String, dynamic>>('/cases/$caseId');
     final data = response.data ?? {};
     final notifications = (data['notifications'] as List<dynamic>? ?? const []);
@@ -1754,6 +1897,10 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
     final canEdit =
         !const {'RESOLVED', 'ARCHIVED'}.contains(status) &&
         !claims.any((claim) => '${claim['status'] ?? ''}' != 'REJECTED');
+    final createdBy = data['created_by'] is num
+        ? (data['created_by'] as num).toInt()
+        : int.tryParse('${data['created_by'] ?? ''}');
+    final canDelete = currentUserId != null && createdBy == currentUserId;
     if (!mounted) return;
 
     await showDialog<void>(
@@ -2090,6 +2237,51 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
                 label: const Text(
                   'Escalate',
                   style: TextStyle(color: Colors.orange),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: canDelete
+                    ? () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Delete Case'),
+                            content: Text(
+                              'Delete case ${data['reference_code'] ?? caseId}? This will move it to deleted backup.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext, false),
+                                child: const Text('Cancel'),
+                              ),
+                              ElevatedButton(
+                                onPressed: () => Navigator.pop(dialogContext, true),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.red,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) {
+                          return;
+                        }
+                        await _runCaseAction(
+                          action: () => api.delete(
+                            '/cases/$caseId',
+                            data: {'reason': 'Deleted by case creator from staff portal'},
+                          ),
+                          successMessage: 'Case deleted.',
+                        );
+                      }
+                    : null,
+                icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                label: const Text(
+                  'Delete',
+                  style: TextStyle(color: Colors.red),
                 ),
               ),
             ],
@@ -2495,6 +2687,7 @@ class _StaffCaseListPageState extends State<_StaffCaseListPage> {
       },
     );
 
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     manualNameCtrl.dispose();
     manualPhoneCtrl.dispose();
     manualEmailCtrl.dispose();
@@ -3563,10 +3756,13 @@ class _CreateCasePageState extends State<_CreateCasePage> {
                     if (_isSensitive)
                       TextFormField(
                         controller: _documentNumber,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         decoration: _staffInputDecoration(_documentNumberLabel),
-                        validator: (v) =>
-                            _isSensitive && (v == null || v.trim().isEmpty)
-                            ? 'Required'
+                        validator: (value) => _isSensitive
+                            ? validateSensitiveDocumentNumberForUi(
+                                _itemType,
+                                value,
+                              )
                             : null,
                       ),
                     if (_isSensitive) const SizedBox(height: 12),
@@ -4919,6 +5115,366 @@ class _InventorySummaryPageState extends State<_InventorySummaryPage> {
                     }).toList(),
                   ),
                 ),
+        );
+      },
+    );
+  }
+}
+
+enum _TrackedPersonMode { reporter, owner }
+
+class _PersonTrackingPage extends StatefulWidget {
+  const _PersonTrackingPage({required this.mode});
+
+  final _TrackedPersonMode mode;
+
+  @override
+  State<_PersonTrackingPage> createState() => _PersonTrackingPageState();
+}
+
+class _PersonTrackingPageState extends State<_PersonTrackingPage> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  bool _loading = true;
+  List<Map<String, dynamic>> _rows = const [];
+
+  bool get _isReporterMode => widget.mode == _TrackedPersonMode.reporter;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _trackingDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[700],
+              ),
+            ),
+          ),
+          Expanded(child: Text(value)),
+        ],
+      ),
+    );
+  }
+
+  String _trackingStatusLabel(String status) {
+    return _formatEnumLabel(status);
+  }
+
+  Map<String, dynamic>? _ownerSnapshot(Map<String, dynamic> row) {
+    final resolved = _personSnapshot(row['resolution_details']);
+    if (resolved != null) {
+      return {
+        ...resolved,
+        'stage_label': 'Resolved Recipient',
+      };
+    }
+
+    final latestClaim = _personSnapshot(row['latest_claim_details']);
+    if (latestClaim != null) {
+      return {
+        ...latestClaim,
+        'stage_label': 'Claimant',
+      };
+    }
+
+    final notified = _personSnapshot(row['last_notified_details']);
+    if (notified != null) {
+      return {
+        ...notified,
+        'stage_label': 'Notified Owner',
+      };
+    }
+
+    final lostOwnerName = '${row['matched_lost_reporter_name'] ?? ''}'.trim();
+    final lostOwnerPhone = '${row['matched_lost_reporter_phone'] ?? ''}'.trim();
+    final lostOwnerEmail = '${row['matched_lost_reporter_email'] ?? ''}'.trim();
+    if (lostOwnerName.isNotEmpty ||
+        lostOwnerPhone.isNotEmpty ||
+        lostOwnerEmail.isNotEmpty) {
+      return {
+        'name': lostOwnerName.isEmpty ? 'Lost Report Owner' : lostOwnerName,
+        'phone': lostOwnerPhone,
+        'email': lostOwnerEmail,
+        'source_label': 'Lost Report Owner',
+        'stage_label': 'Matched Owner',
+      };
+    }
+
+    if (row['matched_person_id'] != null) {
+      return {
+        'name': 'Registry Owner #${row['matched_person_id']}',
+        'source_label': 'Registry Match',
+        'stage_label': 'Matched Owner',
+      };
+    }
+
+    return null;
+  }
+
+  Map<String, dynamic>? _reporterSnapshot(Map<String, dynamic> row) {
+    final finder = _personSnapshot(row['finder_details']);
+    if (finder == null) {
+      return null;
+    }
+    return {
+      ...finder,
+      'stage_label': 'Reporter / Brought By',
+    };
+  }
+
+  Map<String, dynamic>? _buildTrackedRow(Map<String, dynamic> row) {
+    final snapshot = _isReporterMode
+        ? _reporterSnapshot(row)
+        : _ownerSnapshot(row);
+    if (snapshot == null) {
+      return null;
+    }
+
+    return {
+      'case_id': row['id'],
+      'reference_code': '${row['reference_code'] ?? '-'}',
+      'title': '${row['title'] ?? '-'}',
+      'item_type': '${row['item_type'] ?? '-'}',
+      'status': '${row['status'] ?? '-'}',
+      'district': '${row['district'] ?? '-'}',
+      'sector': '${row['sector'] ?? '-'}',
+      'name': _personSnapshotLabel(snapshot),
+      'contact': _personSnapshotContact(snapshot),
+      'source_label': '${snapshot['source_label'] ?? snapshot['source'] ?? '-'}',
+      'stage_label': '${snapshot['stage_label'] ?? '-'}',
+      'snapshot': snapshot,
+      'matched_warning': '${row['matched_lost_name_warning'] ?? ''}'.trim(),
+    };
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = context.read<AuthController>().apiService.client;
+    try {
+      final response = await api.get<Map<String, dynamic>>(
+        '/cases',
+        queryParameters: {'pageSize': 500},
+      );
+      final data = (response.data?['data'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      final tracked = data
+          .map(_buildTrackedRow)
+          .whereType<Map<String, dynamic>>()
+          .toList()
+        ..sort((left, right) {
+          final statusCompare = '${left['status']}'.compareTo('${right['status']}');
+          if (statusCompare != 0) {
+            return statusCompare;
+          }
+          return '${left['reference_code']}'.compareTo('${right['reference_code']}');
+        });
+
+      if (!mounted) {
+        return;
+      }
+      setState(() => _rows = tracked);
+    } on DioException {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _rows = const []);
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _showTrackedDetails(Map<String, dynamic> row) async {
+    final api = context.read<AuthController>().apiService.client;
+    Map<String, dynamic> caseData = row;
+    final caseId = row['case_id'];
+
+    if (caseId is num) {
+      try {
+        final response = await api.get<Map<String, dynamic>>('/cases/${caseId.toInt()}');
+        caseData = response.data ?? row;
+      } on DioException {
+        caseData = row;
+      }
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    final trackedSnapshot = _isReporterMode
+        ? _reporterSnapshot(caseData) ?? row['snapshot'] as Map<String, dynamic>?
+        : _ownerSnapshot(caseData) ?? row['snapshot'] as Map<String, dynamic>?;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          '${_isReporterMode ? 'Reporter' : 'Owner'} • ${caseData['reference_code'] ?? row['reference_code'] ?? '-'}',
+        ),
+        content: SizedBox(
+          width: 620,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _personStageCard(
+                  _isReporterMode ? 'Reporter Details' : 'Owner Details',
+                  trackedSnapshot,
+                ),
+                const SizedBox(height: 6),
+                _trackingDetailRow('Item Title', '${caseData['title'] ?? row['title'] ?? '-'}'),
+                _trackingDetailRow('Item Type', _formatEnumLabel('${caseData['item_type'] ?? row['item_type'] ?? '-'}')),
+                _trackingDetailRow('Status', _trackingStatusLabel('${caseData['status'] ?? row['status'] ?? '-'}')),
+                _trackingDetailRow('District', '${caseData['district'] ?? row['district'] ?? '-'}'),
+                _trackingDetailRow('Sector', '${caseData['sector'] ?? row['sector'] ?? '-'}'),
+                if ('${row['matched_warning'] ?? ''}'.trim().isNotEmpty)
+                  _trackingDetailRow('Match Warning', '${row['matched_warning']}'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final search = _searchCtrl.text.trim().toLowerCase();
+    final filteredRows = _rows.where((row) {
+      if (search.isEmpty) {
+        return true;
+      }
+      final haystack = [
+        '${row['name'] ?? ''}',
+        '${row['contact'] ?? ''}',
+        '${row['reference_code'] ?? ''}',
+        '${row['title'] ?? ''}',
+        '${row['status'] ?? ''}',
+      ].join(' ').toLowerCase();
+      return haystack.contains(search);
+    }).toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _staffUseCompactScroll(constraints);
+        final tableHeight = compact
+            ? 320.0
+            : _staffViewportTableHeight(constraints, reservedHeight: 144);
+
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: compact ? double.infinity : 280,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: _staffInputDecoration(
+                      _isReporterMode ? 'Search reporters' : 'Search owners',
+                    ).copyWith(
+                      prefixIcon: const Icon(Icons.search),
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: tableHeight,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : PortalDataTable(
+                      minWidth: 1180,
+                      emptyLabel: _isReporterMode
+                          ? 'No reporters found for the current cases.'
+                          : 'No owners found for the current cases.',
+                      columns: const [
+                        PortalTableColumn(label: 'Name'),
+                        PortalTableColumn(label: 'Contact'),
+                        PortalTableColumn(label: 'Stage'),
+                        PortalTableColumn(label: 'Source'),
+                        PortalTableColumn(label: 'Linked Item'),
+                        PortalTableColumn(label: 'Item Type'),
+                        PortalTableColumn(label: 'Status'),
+                      ],
+                      rows: filteredRows.map((row) {
+                        return PortalTableRow(
+                          onTap: () => _showTrackedDetails(row),
+                          cells: [
+                            Text(
+                              '${row['name'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${row['contact'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text('${row['stage_label'] ?? '-'}'),
+                            Text(
+                              '${row['source_label'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${row['reference_code'] ?? '-'} • ${row['title'] ?? '-'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(_formatEnumLabel('${row['item_type'] ?? '-'}')),
+                            _matchStatusCell(
+                              '${row['status'] ?? '-'}',
+                              warning: '${row['matched_warning'] ?? ''}'.trim().isEmpty
+                                  ? null
+                                  : '${row['matched_warning']}',
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+            ),
+          ],
+        );
+
+        return _staffCard(
+          title: _isReporterMode ? 'Reporters' : 'Owners',
+          child: Expanded(
+            child: compact ? SingleChildScrollView(child: content) : content,
+          ),
         );
       },
     );

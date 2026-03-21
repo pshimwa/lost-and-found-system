@@ -2119,6 +2119,56 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     );
   }
 
+  Future<void> _showPhotoPreviewDialog() async {
+    if (_photoUrl.isEmpty) {
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog(
+          insetPadding: const EdgeInsets.all(20),
+          backgroundColor: Colors.black.withAlpha(215),
+          child: Stack(
+            children: [
+              SizedBox(
+                width: MediaQuery.of(dialogContext).size.width * 0.9,
+                height: MediaQuery.of(dialogContext).size.height * 0.85,
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4,
+                  child: Center(
+                    child: Image.network(
+                      _photoUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Image preview is not available.',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: IconButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  tooltip: 'Close',
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   String _displayItemType(String? raw) {
     final normalized = (raw ?? '').replaceAll('_', ' ').trim();
     if (normalized.isEmpty) {
@@ -2377,13 +2427,55 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_photoUrl.isNotEmpty) ...[
-          ClipRRect(
+          InkWell(
             borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              _photoUrl,
-              height: 170,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            onTap: _showPhotoPreviewDialog,
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    _photoUrl,
+                    height: 170,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withAlpha(150),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.zoom_in,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Tap to enlarge',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),

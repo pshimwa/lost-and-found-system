@@ -14,6 +14,7 @@ const {
   compareSensitiveClaim,
   validateRequiredSensitiveClaimFields
 } = require('../utils/documentDetails');
+const { supportsCaseFreeze } = require('../utils/freezeSupport');
 
 function normalizeClaimIdentity(name, phone) {
   return {
@@ -52,6 +53,28 @@ function requiresPublicOtp(caseRow) {
   return String(caseRow.item_type || '').toUpperCase() === 'NATIONAL_ID';
 }
 
+function applyVisiblePublicCaseScope(query, freezeSupported) {
+  query.whereNull('deleted_at').whereNotIn('status', ['RESOLVED', 'ARCHIVED']);
+  if (freezeSupported) {
+    query.where((builder) => builder.whereNull('is_frozen').orWhere('is_frozen', 0));
+  }
+  return query;
+}
+
+function isFrozenCase(caseRow) {
+  const value = caseRow?.is_frozen;
+  if (value === undefined || value === null || value === '') {
+    return false;
+  }
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  return ['true', '1', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+}
+
 function toPublicCase(caseRow) {
   const sensitive =
     String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
@@ -79,10 +102,11 @@ function toPublicCase(caseRow) {
 async function listRecentCases(req, res) {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit || 12), 1), 50);
-    const rows = await db('found_cases')
-      .select('*')
-      .whereNull('deleted_at')
-      .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
+    const freezeSupported = await supportsCaseFreeze();
+    const rows = await applyVisiblePublicCaseScope(
+      db('found_cases').select('*'),
+      freezeSupported
+    )
       .orderBy('created_at', 'desc')
       .limit(limit);
 
@@ -114,10 +138,11 @@ async function searchCases(req, res) {
       });
     }
 
-    const query = db('found_cases')
-      .select('*')
-      .whereNull('deleted_at')
-      .whereNotIn('status', ['RESOLVED', 'ARCHIVED']);
+    const freezeSupported = await supportsCaseFreeze();
+    const query = applyVisiblePublicCaseScope(
+      db('found_cases').select('*'),
+      freezeSupported
+    );
 
     if (category) {
       query.where('category', String(category).toUpperCase());
@@ -161,11 +186,14 @@ async function searchCases(req, res) {
 async function getPublicCasePhoto(req, res) {
   try {
     const caseId = Number(req.params.id);
-    const caseRow = await db('found_cases')
+    const caseQuery = db('found_cases')
       .where({ id: caseId })
       .whereNull('deleted_at')
-      .whereNotIn('status', ['RESOLVED', 'ARCHIVED'])
-      .first();
+      .whereNotIn('status', ['RESOLVED', 'ARCHIVED']);
+    if (await supportsCaseFreeze()) {
+      caseQuery.where((builder) => builder.whereNull('is_frozen').orWhere('is_frozen', 0));
+    }
+    const caseRow = await caseQuery.first();
 
     if (!caseRow?.photo_path) {
       return res.status(404).json({ message: 'Photo not found' });
@@ -199,6 +227,9 @@ async function submitClaim(req, res) {
     if (!caseRow) {
       return res.status(404).json({ message: 'Case not found' });
     }
+    if (isFrozenCase(caseRow)) {
+      return res.status(403).json({ message: 'This item is not available for public claims.' });
+    }
 
     const required = requireFields(req.body, ['claimer_name']);
     if (!required.ok) {
@@ -209,6 +240,7 @@ async function submitClaim(req, res) {
       String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
       isSensitiveItemType(caseRow.item_type);
     const requiresOtp = requiresPublicOtp(caseRow);
+    let otpEligible = false;
     const proofAnswers = req.body.proof_answers && typeof req.body.proof_answers === 'object'
       ? req.body.proof_answers
       : {};
@@ -247,19 +279,13 @@ async function submitClaim(req, res) {
           })
           .first();
 
-        if (!registryPerson) {
-          return res.status(400).json({
-            message: 'No registry record was found for this National ID number.'
-          });
+        if (registryPerson?.phone) {
+          claimerPhone = registryPerson.phone;
+          otpEligible = true;
+        } else {
+          immediateStatus = 'CLAIM_SUBMITTED';
+          immediateClaimStatus = 'PENDING';
         }
-
-        if (!registryPerson.phone) {
-          return res.status(400).json({
-            message: 'The matched registry record has no phone number for OTP delivery.'
-          });
-        }
-
-        claimerPhone = registryPerson.phone;
       } else {
         if (STRICT_APPROVAL_ITEM_TYPES.has(normalizedItemType)) {
           immediateStatus = 'VERIFIED';
@@ -280,7 +306,7 @@ async function submitClaim(req, res) {
       claimer_name: req.body.claimer_name,
       claimer_phone: claimerPhone,
       proof_answers: Object.keys(proofAnswers).length > 0 ? JSON.stringify(proofAnswers) : null,
-      otp_verified: requiresOtp ? false : sensitive,
+      otp_verified: otpEligible ? false : (!requiresOtp && sensitive),
       status: immediateClaimStatus,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
@@ -298,7 +324,7 @@ async function submitClaim(req, res) {
       updated_at: new Date().toISOString()
     });
 
-    if (requiresOtp && !hasCompetingClaim) {
+    if (otpEligible && !hasCompetingClaim) {
       otpResult = await requestOtp({
           phone: claimerPhone,
           context: 'CLAIM_SUBMITTED',
@@ -313,7 +339,8 @@ async function submitClaim(req, res) {
       details: JSON.stringify({
         claim_id: claimId,
         conflict_escalated: hasCompetingClaim,
-        requires_otp: requiresOtp,
+        requires_otp: otpEligible,
+        manual_office_verification_required: requiresOtp && !otpEligible,
         item_type: normalizedItemType,
         document_details: normalizedDocumentDetails
       }),
@@ -339,8 +366,9 @@ async function submitClaim(req, res) {
       claim_id: claimId,
       otp: otpResult,
       case_status: nextStatus,
-      requires_otp: requiresOtp && !hasCompetingClaim,
-      conflict_escalated: hasCompetingClaim
+      requires_otp: otpEligible && !hasCompetingClaim,
+      conflict_escalated: hasCompetingClaim,
+      manual_office_verification_required: requiresOtp && !otpEligible
     });
   } catch (error) {
     return res.status(500).json({ message: 'Failed to submit claim', error: error.message });
@@ -401,6 +429,9 @@ async function publicOtpVerify(req, res) {
 
       if (claim) {
         const caseRow = await db('found_cases').where({ id: claim.case_id }).whereNull('deleted_at').first();
+        if (isFrozenCase(caseRow)) {
+          return res.status(403).json({ message: 'This item is not available for public claims.' });
+        }
         const activeClaims = await db('claims')
           .where({ case_id: claim.case_id })
           .whereNot({ status: 'REJECTED' });

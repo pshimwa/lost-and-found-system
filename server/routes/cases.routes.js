@@ -11,6 +11,7 @@ const {
   archiveCase,
   revertCase,
   setCaseStatus,
+  setCaseFrozen,
   deleteCase,
   uploadCasePhoto,
   getCaseAudit
@@ -34,7 +35,8 @@ router.post('/:id/resolve', resolveCase);
 router.post('/:id/escalate', escalateCase);
 router.post('/:id/revert', revertCase);
 router.post('/:id/status', requireRole('ADMIN'), setCaseStatus);
-router.delete('/:id', requireRole('ADMIN'), deleteCase);
+router.post('/:id/freeze', requireRole('ADMIN'), setCaseFrozen);
+router.delete('/:id', deleteCase);
 router.post('/:id/archive', requireRole('SUPERVISOR', 'ADMIN'), archiveCase);
 router.post('/:id/photo', upload.single('photo'), uploadCasePhoto);
 router.get('/:id/audit', requireRole('SUPERVISOR', 'ADMIN'), getCaseAudit);

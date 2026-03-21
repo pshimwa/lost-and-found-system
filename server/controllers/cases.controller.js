@@ -1,7 +1,7 @@
 const path = require('path');
 const db = require('../config/database');
 const { findRegistryMatch } = require('../services/matchingService');
-const { notifyCase } = require('../services/notificationService');
+const { notifyCase, notifyCaseResolved } = require('../services/notificationService');
 const { recordMovement } = require('../services/inventoryService');
 const { verifyOtp } = require('../services/otpService');
 const { buildReferenceCode } = require('../utils/referenceCode');
@@ -28,11 +28,13 @@ const {
   parseDocumentDetails,
   normalizeSensitiveDocumentDetails,
   serializeDocumentDetails,
-  validateRequiredSensitiveClaimFields
+  validateRequiredSensitiveClaimFields,
+  validateSensitiveDocumentNumber
 } = require('../utils/documentDetails');
 const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { backupDeletedCase } = require('../services/deletedCaseBackupService');
 const { ensurePublicBlurPhoto } = require('../services/publicPhotoService');
+const { supportsCaseFreeze } = require('../utils/freezeSupport');
 const {
   buildSensitiveDuplicateError,
   findSensitiveDuplicate
@@ -64,6 +66,13 @@ function parseBooleanInput(value, fallback = false) {
     return false;
   }
   return fallback;
+}
+
+function isFrozenCase(caseRow) {
+  if (!caseRow) {
+    return false;
+  }
+  return parseBooleanInput(caseRow.is_frozen, false);
 }
 
 function tracksInventory(caseRow) {
@@ -402,7 +411,19 @@ async function determinePreviousStatus(caseRow) {
 
   switch (caseRow.status) {
     case 'RESOLVED':
-      return 'VERIFIED';
+      if (latestClaim?.status === 'APPROVED') {
+        return 'READY_FOR_PICKUP';
+      }
+      if (caseRow.resolution_details) {
+        return 'VERIFIED';
+      }
+      if (latestNotification) {
+        return 'NOTIFIED';
+      }
+      if (caseRow.matched_person_id || caseRow.matched_lost_case_id) {
+        return 'MATCHED';
+      }
+      return 'UNMATCHED';
     case 'READY_FOR_PICKUP':
       return latestClaim ? 'VERIFIED' : (latestNotification ? 'NOTIFIED' : (caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED'));
     case 'VERIFIED':
@@ -492,6 +513,16 @@ async function createCase(req, res) {
       });
     }
 
+    if (sensitive) {
+      const documentValidation = validateSensitiveDocumentNumber(
+        itemType,
+        normalizedDocument.document_number
+      );
+      if (!documentValidation.ok) {
+        return res.status(400).json({ message: documentValidation.message });
+      }
+    }
+
     const result = await db.transaction(async (trx) => {
       const duplicate = await findSensitiveDuplicate(trx, 'found_cases', {
         itemType,
@@ -502,7 +533,7 @@ async function createCase(req, res) {
         throw buildSensitiveDuplicateError('found cases', duplicate);
       }
 
-      const insertResult = await trx('found_cases').insert({
+      const insertPayload = {
         reference_code: 'PENDING',
         category,
         item_type: itemType,
@@ -520,7 +551,13 @@ async function createCase(req, res) {
         created_by: req.user.id,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-      });
+      };
+
+      if (await supportsCaseFreeze()) {
+        insertPayload.is_frozen = false;
+      }
+
+      const insertResult = await trx('found_cases').insert(insertPayload);
 
       const caseId = extractInsertId(insertResult);
       const referenceCode = buildReferenceCode(caseId);
@@ -615,10 +652,6 @@ async function listCases(req, res) {
       .whereNull('c.deleted_at');
     applyCaseFilters(baseQuery, filters);
 
-    if (req.user.role === 'STAFF' && req.user.district) {
-      baseQuery.where('c.district', req.user.district);
-    }
-
     const countQuery = baseQuery.clone().clearSelect().count({ count: 'c.id' }).first();
     const rowsQuery = baseQuery
       .clone()
@@ -690,10 +723,6 @@ async function getCaseById(req, res) {
     const caseData = await getCaseWithRelations(caseId);
     if (!caseData) {
       return res.status(404).json({ message: 'Case not found' });
-    }
-
-    if (req.user.role === 'STAFF' && req.user.district && caseData.district !== req.user.district) {
-      return res.status(403).json({ message: 'Forbidden for this district' });
     }
 
     return res.json(caseData);
@@ -776,6 +805,16 @@ async function updateCase(req, res) {
         message: 'Missing required sensitive-document fields',
         missing: missingDocumentFields
       });
+    }
+
+    if (nextSensitive) {
+      const documentValidation = validateSensitiveDocumentNumber(
+        nextItemType,
+        normalizedDocument.document_number
+      );
+      if (!documentValidation.ok) {
+        return res.status(400).json({ message: documentValidation.message });
+      }
     }
 
     const updatePayload = {};
@@ -920,6 +959,10 @@ async function triggerNotification(req, res) {
     const caseRow = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
     if (!caseRow) {
       return res.status(404).json({ message: 'Case not found' });
+    }
+
+    if (isFrozenCase(caseRow)) {
+      return res.status(400).json({ message: 'Case is frozen. Unfreeze it before sending notifications.' });
     }
 
     if (!caseRow.matched_person_id) {
@@ -1076,6 +1119,13 @@ async function resolveCase(req, res) {
     }
 
     const updated = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
+
+    try {
+      await notifyCaseResolved(updated);
+    } catch (notificationError) {
+      console.error('Resolve notifications failed:', notificationError.message);
+    }
+
     return res.json(updated);
   } catch (error) {
     if (isSnapshotValidationError(error)) {
@@ -1195,7 +1245,9 @@ async function revertCase(req, res) {
       if (caseRow.status === 'RESOLVED') {
         updatePayload.resolved_by = null;
         updatePayload.resolved_at = null;
-        updatePayload.resolution_details = null;
+        if (!['VERIFIED', 'READY_FOR_PICKUP'].includes(previousStatus)) {
+          updatePayload.resolution_details = null;
+        }
       }
 
       await trx('found_cases').where({ id: caseId }).update(updatePayload);
@@ -1279,7 +1331,9 @@ async function setCaseStatus(req, res) {
     if (nextStatus !== 'RESOLVED') {
       updatePayload.resolved_by = null;
       updatePayload.resolved_at = null;
-      updatePayload.resolution_details = null;
+      if (!['VERIFIED', 'READY_FOR_PICKUP'].includes(nextStatus)) {
+        updatePayload.resolution_details = null;
+      }
     } else {
       const resolutionDetails = await resolveResolutionSnapshot(db, caseRow, req.body);
       updatePayload.resolved_by = req.user.id;
@@ -1297,7 +1351,7 @@ async function setCaseStatus(req, res) {
 
     await db('found_cases').where({ id: caseId }).update(updatePayload);
 
-    if (nextStatus === 'NOTIFIED') {
+    if (nextStatus === 'NOTIFIED' && !isFrozenCase(caseRow)) {
       const refreshedCase = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
       await notifyCase(refreshedCase, matchedPerson);
     }
@@ -1326,6 +1380,52 @@ async function setCaseStatus(req, res) {
       return res.status(400).json({ message: error.message });
     }
     return res.status(500).json({ message: 'Failed to update case status', error: error.message });
+  }
+}
+
+async function setCaseFrozen(req, res) {
+  try {
+    if (!(await supportsCaseFreeze())) {
+      return res.status(400).json({ message: 'Freeze mode is not available until the latest migration is applied.' });
+    }
+
+    const caseId = Number(req.params.id);
+    const caseRow = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
+    if (!caseRow) {
+      return res.status(404).json({ message: 'Case not found' });
+    }
+
+    const frozen = parseBooleanInput(req.body.frozen, true);
+    const now = new Date().toISOString();
+
+    await db('found_cases').where({ id: caseId }).update({
+      is_frozen: frozen,
+      frozen_by: frozen ? req.user.id : null,
+      frozen_at: frozen ? now : null,
+      freeze_reason: frozen ? (req.body.reason || 'Frozen by admin') : null,
+      updated_at: now
+    });
+
+    if (req.audit) {
+      await req.audit({
+        caseId,
+        action: frozen ? 'CASE_FROZEN' : 'CASE_UNFROZEN',
+        details: {
+          frozen,
+          reason: req.body.reason || null,
+          changed_by: req.user.id
+        }
+      });
+    }
+
+    if (!frozen) {
+      queueFoundCaseMatch(caseId);
+    }
+
+    const updated = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
+    return res.json(updated);
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to update freeze state', error: error.message });
   }
 }
 
@@ -1376,6 +1476,12 @@ async function deleteCase(req, res) {
     const caseRow = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
     if (!caseRow) {
       return res.status(404).json({ message: 'Case not found' });
+    }
+
+    if (req.user.role === 'STAFF' && Number(caseRow.created_by) !== Number(req.user.id)) {
+      return res.status(403).json({
+        message: 'Staff can only delete cases they created themselves'
+      });
     }
 
     const fullCase = await getCaseWithRelations(caseId);
@@ -1521,6 +1627,7 @@ module.exports = {
   archiveCase,
   revertCase,
   setCaseStatus,
+  setCaseFrozen,
   deleteCase,
   uploadCasePhoto,
   getCaseAudit

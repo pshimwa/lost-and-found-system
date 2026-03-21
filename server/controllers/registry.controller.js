@@ -3,7 +3,7 @@ const csvParser = require('csv-parser');
 const db = require('../config/database');
 const { requireFields, sanitizePagination, normalizeDocumentType } = require('../utils/validators');
 const { queueFoundCaseMatch } = require('../services/matchingQueueService');
-const { normalizeDocumentNumber } = require('../utils/documentDetails');
+const { normalizeDocumentNumber, validateSensitiveDocumentNumber } = require('../utils/documentDetails');
 
 function registryStillMatchesFoundCase(foundCase, documentNumber, documentType) {
   return (
@@ -83,6 +83,14 @@ async function createRegistryEntry(req, res) {
       updated_at: new Date().toISOString()
     };
 
+    const documentValidation = validateSensitiveDocumentNumber(
+      payload.document_type,
+      payload.document_number
+    );
+    if (!documentValidation.ok) {
+      return res.status(400).json({ message: documentValidation.message });
+    }
+
     const exists = await db('people_registry')
       .where({ document_number: payload.document_number, document_type: payload.document_type })
       .first();
@@ -132,6 +140,13 @@ async function updateRegistryEntry(req, res) {
 
     const nextDocumentNumber = updatePayload.document_number ?? existing.document_number;
     const nextDocumentType = updatePayload.document_type ?? existing.document_type;
+    const documentValidation = validateSensitiveDocumentNumber(
+      nextDocumentType,
+      nextDocumentNumber
+    );
+    if (!documentValidation.ok) {
+      return res.status(400).json({ message: documentValidation.message });
+    }
     const duplicate = await db('people_registry')
       .where({ document_number: nextDocumentNumber, document_type: nextDocumentType })
       .whereNot({ id: entryId })

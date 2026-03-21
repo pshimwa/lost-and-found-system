@@ -20,6 +20,7 @@ const adminRoutes = require('./routes/admin.routes');
 const webhooksRoutes = require('./routes/webhooks.routes');
 const lostCasesRoutes = require('./routes/lostCases.routes');
 const { startMatchingQueue } = require('./services/matchingQueueService');
+const { startAdminPasswordResetCleanup } = require('./services/adminPasswordResetService');
 
 const app = express();
 
@@ -94,6 +95,7 @@ app.use((error, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 3000);
 startMatchingQueue();
+startAdminPasswordResetCleanup();
 app.listen(port, () => {
   console.log(`Lost & Found server running on port ${port}`);
 });

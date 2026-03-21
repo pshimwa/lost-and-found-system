@@ -14,6 +14,30 @@ function normalizeDocumentNumber(value) {
     .replace(/\s+/g, '');
 }
 
+function validateSensitiveDocumentNumber(itemType, documentNumber) {
+  const normalizedType = String(itemType || '').toUpperCase();
+  const normalizedNumber = normalizeDocumentNumber(documentNumber);
+
+  if (!normalizedNumber) {
+    return {
+      ok: false,
+      message: 'Document number is required.'
+    };
+  }
+
+  if (normalizedType === 'NATIONAL_ID' && !/^\d{16}$/.test(normalizedNumber)) {
+    return {
+      ok: false,
+      message: 'National ID must be exactly 16 digits.'
+    };
+  }
+
+  return {
+    ok: true,
+    message: null
+  };
+}
+
 function normalizeDateOnly(value) {
   const raw = cleanString(value);
   if (!raw) {
@@ -222,6 +246,7 @@ function validateRequiredSensitiveClaimFields(itemType, proofAnswers = {}) {
 module.exports = {
   cleanString,
   normalizeDocumentNumber,
+  validateSensitiveDocumentNumber,
   normalizeDateOnly,
   normalizeDrivingCategories,
   parseDocumentDetails,

@@ -13,7 +13,8 @@ const {
   parseDocumentDetails,
   normalizeSensitiveDocumentDetails,
   serializeDocumentDetails,
-  validateRequiredSensitiveClaimFields
+  validateRequiredSensitiveClaimFields,
+  validateSensitiveDocumentNumber
 } = require('../utils/documentDetails');
 const { parseSnapshot } = require('../utils/personSnapshots');
 const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
@@ -131,6 +132,16 @@ async function createLostCase(req, res) {
         message: 'Missing required sensitive-document fields',
         missing: missingDocumentFields
       });
+    }
+
+    if (sensitive) {
+      const documentValidation = validateSensitiveDocumentNumber(
+        itemType,
+        normalizedDocument.document_number
+      );
+      if (!documentValidation.ok) {
+        return res.status(400).json({ message: documentValidation.message });
+      }
     }
 
     const { lostCaseId, referenceCode } = await db.transaction(async (trx) => {
@@ -352,6 +363,16 @@ async function updateLostCase(req, res) {
         message: 'Missing required sensitive-document fields',
         missing: missingDocumentFields
       });
+    }
+
+    if (nextSensitive) {
+      const documentValidation = validateSensitiveDocumentNumber(
+        nextItemType,
+        normalizedDocument.document_number
+      );
+      if (!documentValidation.ok) {
+        return res.status(400).json({ message: documentValidation.message });
+      }
     }
 
     const updatePayload = {

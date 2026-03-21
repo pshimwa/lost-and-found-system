@@ -28,7 +28,11 @@ const FOUND_CASE_FIELDS = [
   'last_notified_details',
   'resolution_details',
   'document_details',
-  'inventory_tracking_enabled'
+  'inventory_tracking_enabled',
+  'is_frozen',
+  'frozen_by',
+  'frozen_at',
+  'freeze_reason'
 ];
 
 const CLAIM_FIELDS = [

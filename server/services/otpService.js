@@ -1,4 +1,4 @@
-const { requestVerifyOtp, verifyOtp: verifyTwilioOtp } = require('./twilioService');
+const { sendSms } = require('./twilioService');
 
 const otpStore = new Map();
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
@@ -9,16 +9,6 @@ function generateCode() {
 }
 
 async function requestOtp({ phone, context = 'GENERAL', caseId = null }) {
-  const twilioResult = await requestVerifyOtp({ to: phone });
-
-  if (twilioResult.sent && !twilioResult.mock) {
-    return {
-      sent: true,
-      mode: 'TWILIO',
-      sid: twilioResult.sid
-    };
-  }
-
   const code = generateCode();
   otpStore.set(phone, {
     code,
@@ -29,10 +19,30 @@ async function requestOtp({ phone, context = 'GENERAL', caseId = null }) {
     locked: false
   });
 
+  const message = `Your Rwanda Lost & Found OTP is ${code}. It expires in 10 minutes.`;
+  const smsResult = await sendSms({ to: phone, body: message });
+
+  if (smsResult.sent && !smsResult.mock) {
+    return {
+      sent: true,
+      mode: 'SMS',
+      sid: smsResult.sid
+    };
+  }
+
+  if (smsResult.sent) {
+    return {
+      sent: true,
+      mode: 'MOCK',
+      sid: smsResult.sid,
+      debug_code: code
+    };
+  }
+
   return {
-    sent: true,
-    mode: 'MOCK',
-    debug_code: code
+    sent: false,
+    mode: 'FAILED',
+    reason: smsResult.reason || 'sms-send-failed'
   };
 }
 
@@ -61,16 +71,7 @@ async function verifyOtp({ phone, code }) {
     return { approved: true, mode: 'MOCK' };
   }
 
-  const twilioResult = await verifyTwilioOtp({ to: phone, code });
-  if (twilioResult.mockUnsupported) {
-    return { approved: false, reason: 'no_pending_otp' };
-  }
-
-  return {
-    approved: twilioResult.approved,
-    mode: 'TWILIO',
-    status: twilioResult.status
-  };
+  return { approved: false, reason: 'no_pending_otp' };
 }
 
 module.exports = {
