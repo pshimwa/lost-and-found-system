@@ -1,4 +1,7 @@
 server/node_modules
+server/.env
+server/.env.example
+
 app/build
 app/android/app/debug
 app/android/app/profile
