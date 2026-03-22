@@ -8,6 +8,7 @@ const { supportsCaseFreeze } = require('../utils/freezeSupport');
 
 const pendingFoundCaseIds = new Set();
 const pendingLostCaseIds = new Set();
+const pendingNotificationJobs = new Set();
 
 let sweepQueued = false;
 let processing = false;
@@ -34,6 +35,22 @@ function scheduleProcessing() {
     processQueue().catch((error) => {
       console.error('Matching queue failed:', error);
     });
+  });
+}
+
+function scheduleNotificationJob(jobKey, job) {
+  if (pendingNotificationJobs.has(jobKey)) {
+    return;
+  }
+  pendingNotificationJobs.add(jobKey);
+  setImmediate(() => {
+    job()
+      .catch((error) => {
+        console.error('Background notification job failed:', error);
+      })
+      .finally(() => {
+        pendingNotificationJobs.delete(jobKey);
+      });
   });
 }
 
@@ -122,27 +139,6 @@ function foundCaseAlreadyProgressedPastNotify(status) {
 
 function lostCaseAlreadyProgressedPastNotify(status) {
   return ['NOTIFIED', 'RESOLVED', 'ARCHIVED'].includes(String(status || '').toUpperCase());
-}
-
-async function caseHasSuccessfulNotification(caseId, recipients = []) {
-  const normalizedRecipients = Array.from(
-    new Set(
-      recipients
-        .map((entry) => String(entry || '').trim())
-        .filter((entry) => entry.length > 0)
-    )
-  );
-
-  if (normalizedRecipients.length === 0) {
-    return false;
-  }
-
-  const row = await db('notifications')
-    .where({ case_id: caseId, status: 'SENT' })
-    .whereIn('recipient', normalizedRecipients)
-    .count({ count: '*' })
-    .first();
-  return Number(row?.count || 0) > 0;
 }
 
 async function getLostCaseWithRelation(lostCaseId) {
@@ -275,18 +271,26 @@ async function maybeNotifyRegistryMatch(foundCase, registryPerson) {
     return;
   }
 
-  if (await caseHasSuccessfulNotification(foundCase.id, [registryPerson.phone, registryPerson.email])) {
-    return;
-  }
-
-  const results = await notifyCase(foundCase, registryPerson);
-  await logAudit({
-    caseId: foundCase.id,
-    action: 'NOTIFICATION_SENT',
-    details: {
-      source: 'registry_match_queue',
-      notifications: results
+  scheduleNotificationJob(`registry:${foundCase.id}:${registryPerson.id}`, async () => {
+    const latestFoundCase = await db('found_cases').where({ id: foundCase.id }).first();
+    if (!latestFoundCase || foundCaseIsTerminal(latestFoundCase.status) || isFrozenCase(latestFoundCase)) {
+      return;
     }
+
+    const latestRegistryPerson = await db('people_registry').where({ id: registryPerson.id }).first();
+    if (!latestRegistryPerson) {
+      return;
+    }
+
+    const results = await notifyCase(latestFoundCase, latestRegistryPerson);
+    await logAudit({
+      caseId: latestFoundCase.id,
+      action: 'NOTIFICATION_SENT',
+      details: {
+        source: 'registry_match_queue',
+        notifications: results
+      }
+    });
   });
 }
 
@@ -295,24 +299,40 @@ async function maybeNotifyLostMatch(foundCase, lostCase) {
     return;
   }
 
-  if (await caseHasSuccessfulNotification(foundCase.id, [lostCase.reporter_phone, lostCase.reporter_email])) {
-    return;
-  }
-
   const nameReview = getLostFoundNameReview(foundCase, lostCase);
   if (nameReview.required && !nameReview.matches) {
     return;
   }
 
-  const results = await notifyLostCaseMatch(foundCase, lostCase);
-  await logAudit({
-    caseId: foundCase.id,
-    action: 'NOTIFICATION_SENT',
-    details: {
-      source: 'lost_case_match_queue',
-      lost_case_id: lostCase.id,
-      notifications: results
+  scheduleNotificationJob(`lost:${foundCase.id}:${lostCase.id}`, async () => {
+    const latestFoundCase = await db('found_cases').where({ id: foundCase.id }).first();
+    const latestLostCase = await getLostCaseWithRelation(lostCase.id);
+    if (!latestFoundCase || !latestLostCase) {
+      return;
     }
+    if (
+      foundCaseIsTerminal(latestFoundCase.status) ||
+      lostCaseIsTerminal(latestLostCase.status) ||
+      isFrozenCase(latestFoundCase)
+    ) {
+      return;
+    }
+
+    const latestNameReview = getLostFoundNameReview(latestFoundCase, latestLostCase);
+    if (latestNameReview.required && !latestNameReview.matches) {
+      return;
+    }
+
+    const results = await notifyLostCaseMatch(latestFoundCase, latestLostCase);
+    await logAudit({
+      caseId: latestFoundCase.id,
+      action: 'NOTIFICATION_SENT',
+      details: {
+        source: 'lost_case_match_queue',
+        lost_case_id: latestLostCase.id,
+        notifications: results
+      }
+    });
   });
 }
 

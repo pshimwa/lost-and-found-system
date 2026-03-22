@@ -5178,54 +5178,25 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
   }
 
   Map<String, dynamic>? _ownerSnapshot(Map<String, dynamic> row) {
-    final resolved = _personSnapshot(row['resolution_details']);
-    if (resolved != null) {
-      return {
-        ...resolved,
-        'stage_label': 'Resolved Recipient',
-      };
+    final ownerName = '${row['reporter_name'] ?? ''}'.trim();
+    final ownerPhone = '${row['reporter_phone'] ?? ''}'.trim();
+    final ownerEmail = '${row['reporter_email'] ?? ''}'.trim();
+    if (ownerName.isEmpty && ownerPhone.isEmpty && ownerEmail.isEmpty) {
+      return null;
     }
 
-    final latestClaim = _personSnapshot(row['latest_claim_details']);
-    if (latestClaim != null) {
-      return {
-        ...latestClaim,
-        'stage_label': 'Claimant',
-      };
-    }
+    final documentDetails = row['document_details'] is Map<String, dynamic>
+        ? row['document_details'] as Map<String, dynamic>
+        : _parseJsonMap('${row['document_details'] ?? ''}');
 
-    final notified = _personSnapshot(row['last_notified_details']);
-    if (notified != null) {
-      return {
-        ...notified,
-        'stage_label': 'Notified Owner',
-      };
-    }
-
-    final lostOwnerName = '${row['matched_lost_reporter_name'] ?? ''}'.trim();
-    final lostOwnerPhone = '${row['matched_lost_reporter_phone'] ?? ''}'.trim();
-    final lostOwnerEmail = '${row['matched_lost_reporter_email'] ?? ''}'.trim();
-    if (lostOwnerName.isNotEmpty ||
-        lostOwnerPhone.isNotEmpty ||
-        lostOwnerEmail.isNotEmpty) {
-      return {
-        'name': lostOwnerName.isEmpty ? 'Lost Report Owner' : lostOwnerName,
-        'phone': lostOwnerPhone,
-        'email': lostOwnerEmail,
-        'source_label': 'Lost Report Owner',
-        'stage_label': 'Matched Owner',
-      };
-    }
-
-    if (row['matched_person_id'] != null) {
-      return {
-        'name': 'Registry Owner #${row['matched_person_id']}',
-        'source_label': 'Registry Match',
-        'stage_label': 'Matched Owner',
-      };
-    }
-
-    return null;
+    return {
+      'name': ownerName.isEmpty ? 'Lost Item Owner' : ownerName,
+      'phone': ownerPhone,
+      'email': ownerEmail,
+      'document_names': '${documentDetails['document_names'] ?? ''}'.trim(),
+      'source_label': 'Lost Item Report',
+      'stage_label': 'Reported Lost',
+    };
   }
 
   Map<String, dynamic>? _reporterSnapshot(Map<String, dynamic> row) {
@@ -5248,7 +5219,7 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
     }
 
     return {
-      'case_id': row['id'],
+      'record_id': row['id'],
       'reference_code': '${row['reference_code'] ?? '-'}',
       'title': '${row['title'] ?? '-'}',
       'item_type': '${row['item_type'] ?? '-'}',
@@ -5260,7 +5231,12 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
       'source_label': '${snapshot['source_label'] ?? snapshot['source'] ?? '-'}',
       'stage_label': '${snapshot['stage_label'] ?? '-'}',
       'snapshot': snapshot,
-      'matched_warning': '${row['matched_lost_name_warning'] ?? ''}'.trim(),
+      'linked_reference': _isReporterMode
+          ? '${row['reference_code'] ?? '-'}'
+          : '${row['matched_found_reference'] ?? '-'}',
+      'matched_warning': _isReporterMode
+          ? '${row['matched_lost_name_warning'] ?? ''}'.trim()
+          : '${row['matched_found_name_warning'] ?? ''}'.trim(),
     };
   }
 
@@ -5269,7 +5245,7 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
     final api = context.read<AuthController>().apiService.client;
     try {
       final response = await api.get<Map<String, dynamic>>(
-        '/cases',
+        _isReporterMode ? '/cases' : '/lost-cases',
         queryParameters: {'pageSize': 500},
       );
       final data = (response.data?['data'] as List<dynamic>? ?? const [])
@@ -5307,11 +5283,15 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
   Future<void> _showTrackedDetails(Map<String, dynamic> row) async {
     final api = context.read<AuthController>().apiService.client;
     Map<String, dynamic> caseData = row;
-    final caseId = row['case_id'];
+    final recordId = row['record_id'];
 
-    if (caseId is num) {
+    if (recordId is num) {
       try {
-        final response = await api.get<Map<String, dynamic>>('/cases/${caseId.toInt()}');
+        final response = await api.get<Map<String, dynamic>>(
+          _isReporterMode
+              ? '/cases/${recordId.toInt()}'
+              : '/lost-cases/${recordId.toInt()}',
+        );
         caseData = response.data ?? row;
       } on DioException {
         caseData = row;
@@ -5330,7 +5310,7 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          '${_isReporterMode ? 'Reporter' : 'Owner'} • ${caseData['reference_code'] ?? row['reference_code'] ?? '-'}',
+          '${_isReporterMode ? 'Reporter / Brought By' : 'Lost Item Owner'} • ${caseData['reference_code'] ?? row['reference_code'] ?? '-'}',
         ),
         content: SizedBox(
           width: 620,
@@ -5339,7 +5319,9 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _personStageCard(
-                  _isReporterMode ? 'Reporter Details' : 'Owner Details',
+                  _isReporterMode
+                      ? 'Reporter / Brought By Details'
+                      : 'Lost Item Owner Details',
                   trackedSnapshot,
                 ),
                 const SizedBox(height: 6),
@@ -5348,6 +5330,13 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
                 _trackingDetailRow('Status', _trackingStatusLabel('${caseData['status'] ?? row['status'] ?? '-'}')),
                 _trackingDetailRow('District', '${caseData['district'] ?? row['district'] ?? '-'}'),
                 _trackingDetailRow('Sector', '${caseData['sector'] ?? row['sector'] ?? '-'}'),
+                if (!_isReporterMode)
+                  _trackingDetailRow(
+                    'Names on Document',
+                    '${trackedSnapshot?['document_names'] ?? '-'}'.trim().isEmpty
+                        ? '-'
+                        : '${trackedSnapshot?['document_names']}',
+                  ),
                 if ('${row['matched_warning'] ?? ''}'.trim().isNotEmpty)
                   _trackingDetailRow('Match Warning', '${row['matched_warning']}'),
               ],
@@ -5402,7 +5391,9 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
                     controller: _searchCtrl,
                     onChanged: (_) => setState(() {}),
                     decoration: _staffInputDecoration(
-                      _isReporterMode ? 'Search reporters' : 'Search owners',
+                      _isReporterMode
+                          ? 'Search reporters / brought by'
+                          : 'Search lost item owners',
                     ).copyWith(
                       prefixIcon: const Icon(Icons.search),
                     ),
@@ -5423,8 +5414,8 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
                   : PortalDataTable(
                       minWidth: 1180,
                       emptyLabel: _isReporterMode
-                          ? 'No reporters found for the current cases.'
-                          : 'No owners found for the current cases.',
+                          ? 'No reporters / brought-by records found for the current cases.'
+                          : 'No lost item owners found for the current lost reports.',
                       columns: const [
                         PortalTableColumn(label: 'Name'),
                         PortalTableColumn(label: 'Contact'),
@@ -5452,7 +5443,7 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              '${row['reference_code'] ?? '-'} • ${row['title'] ?? '-'}',
+                              '${row['linked_reference'] ?? row['reference_code'] ?? '-'} • ${row['title'] ?? '-'}',
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(_formatEnumLabel('${row['item_type'] ?? '-'}')),
@@ -5471,13 +5462,26 @@ class _PersonTrackingPageState extends State<_PersonTrackingPage> {
         );
 
         return _staffCard(
-          title: _isReporterMode ? 'Reporters' : 'Owners',
+          title: _isReporterMode ? 'Reporters / Brought By' : 'Lost Item Owners',
           child: Expanded(
             child: compact ? SingleChildScrollView(child: content) : content,
           ),
         );
       },
     );
+  }
+
+  Map<String, dynamic> _parseJsonMap(String raw) {
+    if (raw.trim().isEmpty) {
+      return const {};
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+    } catch (_) {}
+    return const {};
   }
 }
 

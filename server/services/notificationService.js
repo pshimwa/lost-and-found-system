@@ -1,7 +1,8 @@
 const db = require('../config/database');
-const { sendSms } = require('./twilioService');
+const { sendSms, makeVoiceCall } = require('./twilioService');
 const { sendEmail } = require('./mailerService');
 const { maskDocument } = require('../utils/maskDocument');
+const { parseDocumentDetails } = require('../utils/documentDetails');
 const {
   buildRegistrySnapshot,
   buildLostReportSnapshot,
@@ -10,27 +11,105 @@ const {
   serializeSnapshot
 } = require('../utils/personSnapshots');
 
-function buildSmsMessage(caseRow) {
-  return `Lost&Found: ${caseRow.item_type} ref ${caseRow.reference_code} found at ${caseRow.district}/${caseRow.sector}. Pickup: ${caseRow.pickup_point_name}.`;
+const pendingVoiceCalls = new Set();
+const OWNER_VOICE_DELAY_MS = 20 * 1000;
+
+function cleanValue(value) {
+  const normalized = String(value || '').trim();
+  return normalized || '';
+}
+
+function xmlEscape(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function buildFoundCaseOwnerContext(caseRow) {
+  const details = parseDocumentDetails(caseRow.document_details);
+  const documentNames = cleanValue(
+    details.document_names || details.document_name || details.names_on_document
+  );
+  const maskedDocument = maskDocument(cleanValue(caseRow.document_number));
+  const itemLabel = cleanValue(caseRow.item_type).replaceAll('_', ' ') || 'item';
+  const pickupPoint = cleanValue(caseRow.pickup_point_name) || `${cleanValue(caseRow.district)}, ${cleanValue(caseRow.sector)}`;
+
+  return {
+    itemLabel,
+    documentNames,
+    maskedDocument,
+    pickupPoint,
+    locationLabel: `${cleanValue(caseRow.district)}, ${cleanValue(caseRow.sector)}`
+  };
+}
+
+function buildOwnerIdentityLine(context) {
+  const parts = [];
+  if (context.documentNames) {
+    parts.push(`Names on document: ${context.documentNames}`);
+  }
+  if (context.maskedDocument) {
+    parts.push(`Document: ${context.maskedDocument}`);
+  }
+  return parts.join('. ');
+}
+
+function buildSmsMessage(caseRow, person) {
+  const context = buildFoundCaseOwnerContext(caseRow);
+  const ownerName = cleanValue(person?.full_name) || 'Owner';
+  const identityLine = buildOwnerIdentityLine(context);
+  return `Lost&Found: Hello ${ownerName}. Your ${context.itemLabel} may have been found. ${identityLine ? `${identityLine}. ` : ''}Pickup: ${context.pickupPoint}. Ref ${caseRow.reference_code}.`;
 }
 
 function buildEmailTemplate(caseRow, person) {
+  const context = buildFoundCaseOwnerContext(caseRow);
+  const ownerName = cleanValue(person?.full_name) || 'Owner';
+  const identityLine = buildOwnerIdentityLine(context);
   return {
     subject: `Your ${caseRow.item_type} was found - ${caseRow.reference_code}`,
-    text: `Hello ${person.full_name}, your ${caseRow.item_type} with reference ${caseRow.reference_code} has been found. Pickup point: ${caseRow.pickup_point_name}, ${caseRow.district} ${caseRow.sector}.`,
-    html: `<p>Hello <strong>${person.full_name}</strong>,</p><p>Your <strong>${caseRow.item_type}</strong> has been found.</p><p>Reference: <strong>${caseRow.reference_code}</strong><br/>Pickup point: <strong>${caseRow.pickup_point_name}</strong><br/>Location: ${caseRow.district}, ${caseRow.sector}</p>`
+    text:
+      `Hello ${ownerName}, your ${context.itemLabel} with reference ${caseRow.reference_code} may have been found. ` +
+      `${identityLine ? `${identityLine}. ` : ''}` +
+      `Pickup point: ${context.pickupPoint}. Location: ${context.locationLabel}.`,
+    html:
+      `<p>Hello <strong>${ownerName}</strong>,</p>` +
+      `<p>Your <strong>${context.itemLabel}</strong> may have been found.</p>` +
+      `<p><strong>Reference:</strong> ${caseRow.reference_code}<br/>` +
+      `${context.documentNames ? `<strong>Names on document:</strong> ${context.documentNames}<br/>` : ''}` +
+      `${context.maskedDocument ? `<strong>Document:</strong> ${context.maskedDocument}<br/>` : ''}` +
+      `<strong>Pickup point:</strong> ${context.pickupPoint}<br/>` +
+      `<strong>Location:</strong> ${context.locationLabel}</p>`
   };
 }
 
 function buildLostMatchSms(foundCase, lostCase) {
-  return `Lost&Found: A match was found for your lost report ${lostCase.reference_code}. Found item ref ${foundCase.reference_code}. Pickup: ${foundCase.pickup_point_name}, ${foundCase.district}/${foundCase.sector}.`;
+  const context = buildFoundCaseOwnerContext(foundCase);
+  const ownerName = cleanValue(lostCase.reporter_name) || 'Owner';
+  const identityLine = buildOwnerIdentityLine(context);
+  return `Lost&Found: Hello ${ownerName}. A found item matches your lost report ${lostCase.reference_code}. ${identityLine ? `${identityLine}. ` : ''}Pickup: ${context.pickupPoint}. Found ref ${foundCase.reference_code}.`;
 }
 
 function buildLostMatchEmail(foundCase, lostCase) {
+  const context = buildFoundCaseOwnerContext(foundCase);
+  const ownerName = cleanValue(lostCase.reporter_name) || 'Owner';
+  const identityLine = buildOwnerIdentityLine(context);
   return {
     subject: `Possible match found for your lost item - ${lostCase.reference_code}`,
-    text: `Hello ${lostCase.reporter_name}, an item matching your lost report ${lostCase.reference_code} has been found. Found item reference: ${foundCase.reference_code}. Pickup point: ${foundCase.pickup_point_name}, ${foundCase.district} ${foundCase.sector}.`,
-    html: `<p>Hello <strong>${lostCase.reporter_name}</strong>,</p><p>An item matching your lost report <strong>${lostCase.reference_code}</strong> has been found.</p><p>Found item reference: <strong>${foundCase.reference_code}</strong><br/>Pickup point: <strong>${foundCase.pickup_point_name}</strong><br/>Location: ${foundCase.district}, ${foundCase.sector}</p>`
+    text:
+      `Hello ${ownerName}, an item matching your lost report ${lostCase.reference_code} has been found. ` +
+      `${identityLine ? `${identityLine}. ` : ''}` +
+      `Found item reference: ${foundCase.reference_code}. Pickup point: ${context.pickupPoint}. Location: ${context.locationLabel}.`,
+    html:
+      `<p>Hello <strong>${ownerName}</strong>,</p>` +
+      `<p>An item matching your lost report <strong>${lostCase.reference_code}</strong> has been found.</p>` +
+      `<p><strong>Found item reference:</strong> ${foundCase.reference_code}<br/>` +
+      `${context.documentNames ? `<strong>Names on document:</strong> ${context.documentNames}<br/>` : ''}` +
+      `${context.maskedDocument ? `<strong>Document:</strong> ${context.maskedDocument}<br/>` : ''}` +
+      `<strong>Pickup point:</strong> ${context.pickupPoint}<br/>` +
+      `<strong>Location:</strong> ${context.locationLabel}</p>`
   };
 }
 
@@ -74,6 +153,17 @@ function buildOwnerResolvedEmail(caseRow, recipient) {
     text: `Hello ${recipientName}, your item with reference ${caseRow.reference_code} was handed over successfully and this case is now resolved.`,
     html: `<p>Hello <strong>${recipientName}</strong>,</p><p>Your item with reference <strong>${caseRow.reference_code}</strong> was handed over successfully and this case is now resolved.</p>`
   };
+}
+
+function buildOwnerVoiceTwiml(caseRow, recipient) {
+  const context = buildFoundCaseOwnerContext(caseRow);
+  const ownerName = cleanValue(recipient?.name) || 'Owner';
+  const identityLine = buildOwnerIdentityLine(context);
+  const speech =
+    `Hello ${ownerName}. Rwanda Lost and Found has a matched item for you. ` +
+    `${identityLine ? `${identityLine}. ` : ''}` +
+    `Please go to ${context.pickupPoint}. Reference ${caseRow.reference_code}.`;
+  return `<Response><Say voice="alice">${xmlEscape(speech)}</Say></Response>`;
 }
 
 async function sendSmsNotification({
@@ -201,6 +291,48 @@ async function logNotification({
   });
 }
 
+function scheduleOwnerVoiceCall({ caseRow, recipientDetails, audience }) {
+  const phone = cleanValue(recipientDetails?.phone);
+  if (!phone) {
+    return;
+  }
+
+  const voiceKey = `${caseRow.id}:${audience}:${phone}`;
+  if (pendingVoiceCalls.has(voiceKey)) {
+    return;
+  }
+  pendingVoiceCalls.add(voiceKey);
+
+  setTimeout(async () => {
+    try {
+      const result = await makeVoiceCall({
+        to: phone,
+        twiml: buildOwnerVoiceTwiml(caseRow, recipientDetails)
+      });
+      await logNotification({
+        caseId: caseRow.id,
+        channel: 'VOICE',
+        recipient: phone,
+        recipientDetails,
+        message: `Voice call scheduled for ${audience.toLowerCase()}`,
+        sid: result.sid,
+        status: result.sent ? 'SENT' : 'FAILED'
+      });
+    } catch (error) {
+      await logNotification({
+        caseId: caseRow.id,
+        channel: 'VOICE',
+        recipient: phone,
+        recipientDetails,
+        message: `Voice call scheduled for ${audience.toLowerCase()}`,
+        status: 'FAILED'
+      });
+    } finally {
+      pendingVoiceCalls.delete(voiceKey);
+    }
+  }, OWNER_VOICE_DELAY_MS);
+}
+
 async function notifyCase(caseRow, person) {
   const results = [];
   const finderDetails = parseSnapshot(caseRow.finder_details);
@@ -240,6 +372,21 @@ async function notifyCase(caseRow, person) {
     ownerDelivered = ownerDelivered || ownerEmailResult.sent == true;
   }
 
+  if (ownerDelivered) {
+    await db('found_cases')
+      .where({ id: caseRow.id })
+      .update({
+        status: 'NOTIFIED',
+        last_notified_details: serializeSnapshot(recipientDetails),
+        updated_at: new Date().toISOString()
+      });
+    scheduleOwnerVoiceCall({
+      caseRow,
+      recipientDetails,
+      audience: 'OWNER'
+    });
+  }
+
   if (finderDetails?.phone || finderDetails?.email) {
     const finderRecipientDetails = buildManualSnapshot(finderDetails, {
       source: finderDetails.source || 'FINDER',
@@ -263,16 +410,6 @@ async function notifyCase(caseRow, person) {
         audience: 'FINDER'
       }));
     }
-  }
-
-  if (ownerDelivered) {
-    await db('found_cases')
-      .where({ id: caseRow.id })
-      .update({
-        status: 'NOTIFIED',
-        last_notified_details: serializeSnapshot(recipientDetails),
-        updated_at: new Date().toISOString()
-      });
   }
 
   return results;
@@ -317,6 +454,31 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
     ownerDelivered = ownerDelivered || ownerEmailResult.sent == true;
   }
 
+  if (ownerDelivered) {
+    await db.transaction(async (trx) => {
+      await trx('found_cases')
+        .where({ id: foundCase.id })
+        .update({
+          status: 'NOTIFIED',
+          last_notified_details: serializeSnapshot(recipientDetails),
+          updated_at: new Date().toISOString()
+        });
+
+      await trx('lost_cases')
+        .where({ id: lostCase.id })
+        .update({
+          status: 'NOTIFIED',
+          notified_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+    });
+    scheduleOwnerVoiceCall({
+      caseRow: foundCase,
+      recipientDetails,
+      audience: 'OWNER'
+    });
+  }
+
   if (finderDetails?.phone || finderDetails?.email) {
     const finderRecipientDetails = buildManualSnapshot(finderDetails, {
       source: finderDetails.source || 'FINDER',
@@ -340,26 +502,6 @@ async function notifyLostCaseMatch(foundCase, lostCase) {
         audience: 'FINDER'
       }));
     }
-  }
-
-  if (ownerDelivered) {
-    await db.transaction(async (trx) => {
-      await trx('found_cases')
-        .where({ id: foundCase.id })
-        .update({
-          status: 'NOTIFIED',
-          last_notified_details: serializeSnapshot(recipientDetails),
-          updated_at: new Date().toISOString()
-        });
-
-      await trx('lost_cases')
-        .where({ id: lostCase.id })
-        .update({
-          status: 'NOTIFIED',
-          notified_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        });
-    });
   }
 
   return results;

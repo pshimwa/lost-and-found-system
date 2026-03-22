@@ -37,15 +37,25 @@ class LostFoundApp extends StatelessWidget {
   }
 }
 
-class _AppRouter extends StatelessWidget {
+class _AppRouter extends StatefulWidget {
   const _AppRouter();
 
   @override
-  Widget build(BuildContext context) {
-    final auth = context.watch<AuthController>();
+  State<_AppRouter> createState() => _AppRouterState();
+}
 
-    final router = GoRouter(
-      initialLocation: '/login',
+class _AppRouterState extends State<_AppRouter> {
+  GoRouter? _router;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _router ??= _buildRouter(context.read<AuthController>());
+  }
+
+  GoRouter _buildRouter(AuthController auth) {
+    return GoRouter(
+      initialLocation: '/public',
       refreshListenable: auth,
       redirect: (context, state) {
         final location = state.matchedLocation;
@@ -103,12 +113,15 @@ class _AppRouter extends StatelessWidget {
         ),
       ],
     );
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       title: 'Rwanda Lost & Found',
       theme: buildAppTheme(),
-      routerConfig: router,
+      routerConfig: _router!,
     );
   }
 }

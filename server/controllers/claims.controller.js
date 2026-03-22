@@ -16,6 +16,7 @@ async function determineFallbackStatus(trx, caseRow) {
     trx('claims').where({ case_id: caseRow.id }).whereNot({ status: 'REJECTED' }),
     trx('notifications').where({ case_id: caseRow.id }).orderBy('sent_at', 'desc').first()
   ]);
+  const stillMatched = Boolean(caseRow.matched_person_id || caseRow.matched_lost_case_id);
 
   if (activeClaims.length > 1) {
     return 'ESCALATED';
@@ -25,11 +26,11 @@ async function determineFallbackStatus(trx, caseRow) {
     return 'CLAIM_SUBMITTED';
   }
 
-  if (latestNotification) {
+  if (latestNotification && stillMatched) {
     return 'NOTIFIED';
   }
 
-  if (caseRow.matched_person_id || caseRow.matched_lost_case_id) {
+  if (stillMatched) {
     return 'MATCHED';
   }
 
@@ -139,7 +140,19 @@ async function removeClaim(req, res) {
     }
 
     if (claim.status === 'REJECTED') {
-      return res.status(400).json({ message: 'Claim is already removed' });
+      const nextStatus = await determineFallbackStatus(db, caseRow);
+      if (caseRow.status !== nextStatus) {
+        await db('found_cases').where({ id: caseId }).update({
+          status: nextStatus,
+          updated_at: new Date().toISOString()
+        });
+      }
+      return res.json({
+        claim_id: claimId,
+        case_id: caseId,
+        next_status: nextStatus,
+        already_rejected: true
+      });
     }
 
     let nextStatus = caseRow.status;
@@ -166,7 +179,7 @@ async function removeClaim(req, res) {
           removed_by: req.user.id,
           previous_case_status: caseRow.status,
           next_case_status: nextStatus,
-          reason: req.body.reason || 'Claim removed from admin review'
+          reason: req.body?.reason || 'Claim removed from admin review'
         }
       });
     }

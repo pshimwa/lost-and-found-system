@@ -15,24 +15,53 @@ Future<bool> printDetails({
   bool landscape = false,
   bool wideLandscape = false,
 }) async {
-  final bytes = await _buildPdfBytes(
-    title: title,
-    fields: fields,
-    sections: sections,
-    tables: tables,
-    landscape: landscape,
-    wideLandscape: wideLandscape,
-  );
-
   try {
     await Printing.layoutPdf(
       name: title,
-      onLayout: (format) async => bytes,
+      onLayout: (format) => _buildPdfBytes(
+        title: title,
+        fields: fields,
+        sections: sections,
+        tables: tables,
+        landscape: landscape,
+        wideLandscape: wideLandscape,
+        pageFormat: _effectivePageFormat(
+          baseFormat: format,
+          landscape: landscape,
+          wideLandscape: wideLandscape,
+        ),
+      ),
     );
     return true;
   } on MissingPluginException {
+    final bytes = await _buildPdfBytes(
+      title: title,
+      fields: fields,
+      sections: sections,
+      tables: tables,
+      landscape: landscape,
+      wideLandscape: wideLandscape,
+      pageFormat: _effectivePageFormat(
+        baseFormat: PdfPageFormat.a4,
+        landscape: landscape,
+        wideLandscape: wideLandscape,
+      ),
+    );
     return _openPdfFallback(title: title, bytes: bytes);
   } on UnsupportedError {
+    final bytes = await _buildPdfBytes(
+      title: title,
+      fields: fields,
+      sections: sections,
+      tables: tables,
+      landscape: landscape,
+      wideLandscape: wideLandscape,
+      pageFormat: _effectivePageFormat(
+        baseFormat: PdfPageFormat.a4,
+        landscape: landscape,
+        wideLandscape: wideLandscape,
+      ),
+    );
     return _openPdfFallback(title: title, bytes: bytes);
   }
 }
@@ -44,15 +73,13 @@ Future<Uint8List> _buildPdfBytes({
   required List<PrintTable> tables,
   required bool landscape,
   required bool wideLandscape,
+  required PdfPageFormat pageFormat,
 }) async {
   final doc = pw.Document();
   final theme = await _loadPlatformTheme();
   final normalizedSections = sections.isNotEmpty
       ? sections
       : [PrintSection(title: 'Details', fields: fields)];
-  final pageFormat = wideLandscape
-      ? PdfPageFormat.a3.landscape
-      : (landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4);
 
   doc.addPage(
     pw.MultiPage(
@@ -145,6 +172,17 @@ Future<Uint8List> _buildPdfBytes({
   );
 
   return doc.save();
+}
+
+PdfPageFormat _effectivePageFormat({
+  required PdfPageFormat baseFormat,
+  required bool landscape,
+  required bool wideLandscape,
+}) {
+  if (wideLandscape || landscape) {
+    return baseFormat.landscape;
+  }
+  return baseFormat;
 }
 
 Future<pw.ThemeData?> _loadPlatformTheme() async {

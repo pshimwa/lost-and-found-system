@@ -2087,9 +2087,13 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
 
   Widget _claimantsSection(
     List<Map<String, dynamic>> claims, {
-    required bool canRemoveClaims,
-    required Future<void> Function(Map<String, dynamic> claim) onRemoveClaim,
+    required bool canRejectClaims,
+    required Future<void> Function(Map<String, dynamic> claim) onRejectClaim,
+    Future<void> Function()? onRejectAllClaims,
   }) {
+    final activeClaims = claims
+        .where((claim) => '${claim['status'] ?? ''}' != 'REJECTED')
+        .toList();
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -2108,11 +2112,17 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           ),
         ),
         subtitle: Text(
-          canRemoveClaims
-              ? 'Remove invalid claimants to return the case to the correct workflow state.'
+          canRejectClaims
+              ? 'Reject invalid claimants one by one, or reject all active claimants on this case.'
               : 'Review every claimant on this case.',
           style: TextStyle(fontSize: 12, color: Colors.grey[600]),
         ),
+        trailing: canRejectClaims && activeClaims.isNotEmpty
+            ? TextButton(
+                onPressed: onRejectAllClaims,
+                child: const Text('Reject All'),
+              )
+            : null,
         children: claims.map((claim) {
           final proofSummary = _claimProofSummary(claim);
           return Container(
@@ -2138,18 +2148,18 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   ),
                   MapEntry('Ownership Proof', proofSummary),
                 ]),
-                if (canRemoveClaims && claim['status'] != 'REJECTED')
+                if (canRejectClaims && claim['status'] != 'REJECTED')
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: OutlinedButton.icon(
-                        onPressed: () => onRemoveClaim(claim),
+                        onPressed: () => onRejectClaim(claim),
                         icon: const Icon(
                           Icons.person_remove_outlined,
                           size: 16,
                         ),
-                        label: const Text('Remove Claimant'),
+                        label: const Text('Reject Claimant'),
                       ),
                     ),
                   ),
@@ -2519,13 +2529,22 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       'ESCALATED',
       'ARCHIVED',
     }.contains(status);
+    final canRejectClaims =
+        !const {'RESOLVED', 'ARCHIVED'}.contains(status) &&
+        claims.any((claim) => '${claim['status'] ?? ''}' != 'REJECTED');
     final canEdit =
         !const {'RESOLVED', 'ARCHIVED'}.contains(status) &&
         !claims.any((claim) => '${claim['status'] ?? ''}' != 'REJECTED');
+    final activeClaimsCount = claims
+        .where((claim) => '${claim['status'] ?? ''}' != 'REJECTED')
+        .length;
     final canDelete = context.read<AuthController>().role == 'ADMIN';
     final currentMatchedPersonId = data['matched_person_id'] is num
         ? (data['matched_person_id'] as num).toInt()
         : null;
+    final hasCurrentMatch =
+        currentMatchedPersonId != null ||
+        (data['matched_lost_reference']?.toString().trim().isNotEmpty ?? false);
     final registrySearchCtrl = TextEditingController(
       text: matchedName ?? data['document_number']?.toString() ?? '',
     );
@@ -2715,15 +2734,53 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                           const SizedBox(height: 12),
                           _claimantsSection(
                             claims,
-                            canRemoveClaims:
-                                status == 'ESCALATED' && claims.length > 1,
-                            onRemoveClaim: (claim) => _runCaseAction(
+                            canRejectClaims: canRejectClaims,
+                            onRejectClaim: (claim) => _runCaseAction(
                               action: () => api.delete(
                                 '/cases/${item.id}/claims/${claim['id']}',
                               ),
                               successMessage:
-                                  'Claimant removed. Case status recalculated.',
+                                  'Claimant rejected. Case status recalculated.',
                             ),
+                            onRejectAllClaims: canRejectClaims
+                                ? () async {
+                                    try {
+                                      for (final claim in claims.where(
+                                        (entry) =>
+                                            '${entry['status'] ?? ''}' !=
+                                            'REJECTED',
+                                      )) {
+                                        await api.delete(
+                                          '/cases/${item.id}/claims/${claim['id']}',
+                                        );
+                                      }
+                                      if (!mounted) return;
+                                      Navigator.pop(context);
+                                      await _load();
+                                      if (!mounted) return;
+                                      ScaffoldMessenger.of(this.context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'All active claimants rejected. Case status recalculated.',
+                                              ),
+                                            ),
+                                          );
+                                    } on DioException catch (e) {
+                                      if (!mounted) return;
+                                      final msg = (e.response?.data is Map)
+                                          ? (e.response!.data['message'] ??
+                                              'Action failed')
+                                          : 'Action failed';
+                                      ScaffoldMessenger.of(this.context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(msg.toString()),
+                                            ),
+                                          );
+                                    }
+                                  }
+                                : null,
                           ),
                         ],
                         const SizedBox(height: 18),
@@ -2935,15 +2992,53 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
                     onPressed: canRevert
-                        ? () => _runCaseAction(
-                            action: () => api.post(
-                              '/cases/${item.id}/revert',
-                              data: {
-                                'reason': 'Manual revert from admin portal',
-                              },
-                            ),
-                            successMessage: 'Case reverted.',
-                          )
+                        ? () async {
+                            if (activeClaimsCount > 0 && !hasCurrentMatch) {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (confirmContext) {
+                                  return AlertDialog(
+                                    title: const Text('Reject Active Claimants?'),
+                                    content: Text(
+                                      'Reverting this case will send it back to Unmatched and reject all $activeClaimsCount active claimant(s).',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(
+                                          confirmContext,
+                                          false,
+                                        ),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      ElevatedButton(
+                                        onPressed: () => Navigator.pop(
+                                          confirmContext,
+                                          true,
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        child: const Text('Continue'),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              );
+                              if (confirmed != true) {
+                                return;
+                              }
+                            }
+                            await _runCaseAction(
+                              action: () => api.post(
+                                '/cases/${item.id}/revert',
+                                data: {
+                                  'reason': 'Manual revert from admin portal',
+                                },
+                              ),
+                              successMessage: 'Case reverted.',
+                            );
+                          }
                         : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -3057,6 +3152,18 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                         style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                       ),
                     ),
+                  if (selectedStatus == 'UNMATCHED' && activeClaimsCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Warning: setting this case to Unmatched will reject all active claimants on this case.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.orange[800],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   if (selectedStatus == 'MATCHED' ||
                       selectedStatus == 'NOTIFIED') ...[
                     const SizedBox(height: 12),
@@ -3136,20 +3243,55 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                                       selectedStatus == 'NOTIFIED') &&
                                   selectedRegistryId == null)
                         ? null
-                        : () => _runCaseAction(
-                            action: () => api.post(
-                              '/cases/${item.id}/status',
-                              data: {
-                                'status': selectedStatus,
-                                if (selectedStatus == 'MATCHED' ||
-                                    selectedStatus == 'NOTIFIED')
-                                  'matched_person_id': selectedRegistryId,
-                                'reason':
-                                    'Admin status override from All Cases',
-                              },
-                            ),
-                            successMessage: 'Case status updated.',
-                          ),
+                        : () async {
+                            if (selectedStatus == 'UNMATCHED' &&
+                                activeClaimsCount > 0) {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (confirmContext) {
+                                  return AlertDialog(
+                                    title: const Text('Reject Active Claimants?'),
+                                    content: Text(
+                                      'This will set the case to Unmatched and reject all $activeClaimsCount active claimant(s).',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(confirmContext, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      ElevatedButton(
+                                        onPressed: () =>
+                                            Navigator.pop(confirmContext, true),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        child: const Text('Continue'),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              );
+                              if (confirmed != true) {
+                                return;
+                              }
+                            }
+                            await _runCaseAction(
+                              action: () => api.post(
+                                '/cases/${item.id}/status',
+                                data: {
+                                  'status': selectedStatus,
+                                  if (selectedStatus == 'MATCHED' ||
+                                      selectedStatus == 'NOTIFIED')
+                                    'matched_person_id': selectedRegistryId,
+                                  'reason':
+                                      'Admin status override from All Cases',
+                                },
+                              ),
+                              successMessage: 'Case status updated.',
+                            );
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,

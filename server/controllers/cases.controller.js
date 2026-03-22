@@ -404,10 +404,13 @@ async function determineArchivedPreviousStatus(caseId) {
 }
 
 async function determinePreviousStatus(caseRow) {
-  const [latestClaim, latestNotification] = await Promise.all([
-    db('claims').where({ case_id: caseRow.id }).orderBy('created_at', 'desc').first(),
+  const [activeClaims, latestNotification] = await Promise.all([
+    db('claims').where({ case_id: caseRow.id }).whereNot({ status: 'REJECTED' }).orderBy('created_at', 'desc'),
     db('notifications').where({ case_id: caseRow.id }).orderBy('sent_at', 'desc').first()
   ]);
+  const latestClaim = activeClaims[0] || null;
+  const stillMatched = Boolean(caseRow.matched_person_id || caseRow.matched_lost_case_id);
+  const hasNotificationStep = Boolean(latestNotification && stillMatched);
 
   switch (caseRow.status) {
     case 'RESOLVED':
@@ -417,23 +420,23 @@ async function determinePreviousStatus(caseRow) {
       if (caseRow.resolution_details) {
         return 'VERIFIED';
       }
-      if (latestNotification) {
+      if (hasNotificationStep) {
         return 'NOTIFIED';
       }
-      if (caseRow.matched_person_id || caseRow.matched_lost_case_id) {
+      if (stillMatched) {
         return 'MATCHED';
       }
       return 'UNMATCHED';
     case 'READY_FOR_PICKUP':
-      return latestClaim ? 'VERIFIED' : (latestNotification ? 'NOTIFIED' : (caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED'));
+      return latestClaim ? 'VERIFIED' : (hasNotificationStep ? 'NOTIFIED' : (stillMatched ? 'MATCHED' : 'UNMATCHED'));
     case 'VERIFIED':
-      return latestClaim ? 'CLAIM_SUBMITTED' : (latestNotification ? 'NOTIFIED' : (caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED'));
+      return latestClaim ? 'CLAIM_SUBMITTED' : (hasNotificationStep ? 'NOTIFIED' : (stillMatched ? 'MATCHED' : 'UNMATCHED'));
     case 'ESCALATED':
-      return latestClaim ? 'CLAIM_SUBMITTED' : (latestNotification ? 'NOTIFIED' : (caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED'));
+      return latestClaim ? 'CLAIM_SUBMITTED' : (hasNotificationStep ? 'NOTIFIED' : (stillMatched ? 'MATCHED' : 'UNMATCHED'));
     case 'CLAIM_SUBMITTED':
-      return latestNotification ? 'NOTIFIED' : (caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED');
+      return hasNotificationStep ? 'NOTIFIED' : (stillMatched ? 'MATCHED' : 'UNMATCHED');
     case 'NOTIFIED':
-      return caseRow.matched_person_id ? 'MATCHED' : 'UNMATCHED';
+      return stillMatched ? 'MATCHED' : 'UNMATCHED';
     case 'MATCHED':
       return 'UNMATCHED';
     default:
@@ -441,9 +444,31 @@ async function determinePreviousStatus(caseRow) {
   }
 
   if (latestClaim) return 'CLAIM_SUBMITTED';
-  if (latestNotification) return 'NOTIFIED';
-  if (caseRow.matched_person_id) return 'MATCHED';
+  if (hasNotificationStep) return 'NOTIFIED';
+  if (stillMatched) return 'MATCHED';
   return 'UNMATCHED';
+}
+
+async function resetCaseToUnmatchedState(trx, caseRow, userId, reason) {
+  await trx('claims')
+    .where({ case_id: caseRow.id })
+    .whereNot({ status: 'REJECTED' })
+    .update({
+      status: 'REJECTED',
+      supervisor_approved_by: userId || null,
+      updated_at: new Date().toISOString()
+    });
+
+  if (caseRow.matched_lost_case_id) {
+    await trx('lost_cases')
+      .where({ id: caseRow.matched_lost_case_id })
+      .update({
+        matched_found_case_id: null,
+        status: 'OPEN',
+        notified_at: null,
+        updated_at: new Date().toISOString()
+      });
+  }
 }
 
 async function getCaseWithRelations(caseId) {
@@ -1250,14 +1275,12 @@ async function revertCase(req, res) {
         }
       }
 
-      await trx('found_cases').where({ id: caseId }).update(updatePayload);
-
       if (caseRow.status === 'RESOLVED' && tracksInventory(caseRow)) {
         await trx('inventory_ledger').insert({
           case_id: caseId,
           movement_type: 'IN',
           handled_by: req.user.id,
-          notes: req.body.reason || 'Reverted resolved case back into storage',
+          notes: req.body?.reason || 'Reverted resolved case back into storage',
           timestamp: new Date().toISOString()
         });
       }
@@ -1269,6 +1292,20 @@ async function revertCase(req, res) {
           updated_at: new Date().toISOString()
         });
       }
+
+      if (previousStatus === 'UNMATCHED') {
+        updatePayload.matched_person_id = null;
+        updatePayload.matched_lost_case_id = null;
+        updatePayload.last_notified_details = null;
+        await resetCaseToUnmatchedState(
+          trx,
+          caseRow,
+          req.user?.id,
+          req.body?.reason || 'Manual revert to unmatched'
+        );
+      }
+
+      await trx('found_cases').where({ id: caseId }).update(updatePayload);
     });
 
     if (req.audit) {
@@ -1278,7 +1315,11 @@ async function revertCase(req, res) {
         details: {
           previous_status: caseRow.status,
           reverted_to: previousStatus,
-          reason: req.body.reason || 'Manual revert'
+          reason: req.body?.reason || 'Manual revert',
+          cleared_claims: previousStatus === 'UNMATCHED',
+          cleared_lost_match_id: previousStatus === 'UNMATCHED'
+              ? caseRow.matched_lost_case_id || null
+              : null
         }
       });
     }
@@ -1343,13 +1384,26 @@ async function setCaseStatus(req, res) {
 
     if (nextStatus === 'UNMATCHED') {
       updatePayload.matched_person_id = null;
+      updatePayload.matched_lost_case_id = null;
+      updatePayload.last_notified_details = null;
     }
 
     if (nextStatus === 'MATCHED' || nextStatus === 'NOTIFIED') {
       updatePayload.matched_person_id = nextMatchedPersonId;
     }
 
-    await db('found_cases').where({ id: caseId }).update(updatePayload);
+    await db.transaction(async (trx) => {
+      if (nextStatus === 'UNMATCHED') {
+        await resetCaseToUnmatchedState(
+          trx,
+          caseRow,
+          req.user?.id,
+          req.body?.reason || 'Admin status override to unmatched'
+        );
+      }
+
+      await trx('found_cases').where({ id: caseId }).update(updatePayload);
+    });
 
     if (nextStatus === 'NOTIFIED' && !isFrozenCase(caseRow)) {
       const refreshedCase = await db('found_cases').where({ id: caseId }).whereNull('deleted_at').first();
@@ -1366,7 +1420,11 @@ async function setCaseStatus(req, res) {
           matched_person_id: nextMatchedPersonId,
           resolution_recipient: req.body.resolution_recipient || null,
           changed_by: req.user.id,
-          reason: req.body.reason || 'Admin status override'
+          reason: req.body?.reason || 'Admin status override',
+          cleared_claims: nextStatus === 'UNMATCHED',
+          cleared_lost_match_id: nextStatus === 'UNMATCHED'
+              ? caseRow.matched_lost_case_id || null
+              : null
         }
       });
     }

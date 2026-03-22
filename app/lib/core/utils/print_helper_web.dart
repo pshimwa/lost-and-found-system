@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -12,13 +14,36 @@ Future<bool> printDetails({
   bool landscape = false,
   bool wideLandscape = false,
 }) async {
+  await Printing.layoutPdf(
+    name: title,
+    onLayout: (format) => _buildPdfBytes(
+      title: title,
+      fields: fields,
+      sections: sections,
+      tables: tables,
+      wideLandscape: wideLandscape,
+      pageFormat: _effectivePageFormat(
+        baseFormat: format,
+        landscape: landscape,
+        wideLandscape: wideLandscape,
+      ),
+    ),
+  );
+  return true;
+}
+
+Future<Uint8List> _buildPdfBytes({
+  required String title,
+  required List<MapEntry<String, String>> fields,
+  required List<PrintSection> sections,
+  required List<PrintTable> tables,
+  required bool wideLandscape,
+  required PdfPageFormat pageFormat,
+}) async {
   await pdfDefaultTheme();
   final normalizedSections = sections.isNotEmpty
       ? sections
       : [PrintSection(title: 'Details', fields: fields)];
-  final pageFormat = wideLandscape
-      ? PdfPageFormat.a3.landscape
-      : (landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4);
 
   final doc = pw.Document();
   doc.addPage(
@@ -110,9 +135,16 @@ Future<bool> printDetails({
     ),
   );
 
-  await Printing.layoutPdf(
-    name: title,
-    onLayout: (format) async => doc.save(),
-  );
-  return true;
+  return Uint8List.fromList(await doc.save());
+}
+
+PdfPageFormat _effectivePageFormat({
+  required PdfPageFormat baseFormat,
+  required bool landscape,
+  required bool wideLandscape,
+}) {
+  if (wideLandscape || landscape) {
+    return baseFormat.landscape;
+  }
+  return baseFormat;
 }

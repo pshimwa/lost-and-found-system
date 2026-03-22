@@ -5,6 +5,7 @@ import 'package:app/core/utils/photo_url.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 // ─── Language Strings ────────────────────────────────────────────────────────
@@ -48,6 +49,12 @@ const _kStrings = {
     'faq1Q': 'How do I claim a lost item?',
     'faq2Q': 'What items can be claimed?',
     'faq3Q': 'How long are items held?',
+    'faq1A':
+        'Search for your item using your document number or reference code. Once found, click "View Details" and submit a claim. You will receive an OTP on your phone to verify your identity. After verification, your claim is reviewed and you can collect the item from the designated pickup point.',
+    'faq2A':
+        'Any item found and registered by staff can be claimed. This includes sensitive documents and general items. All items require identity verification before release.',
+    'faq3A':
+        'Items are held at the designated pickup office for up to 90 days. If they remain unclaimed after that period, the case is archived under national policy.',
     'secureTitle': 'Secure & Easy Claim Process',
     'secureBody':
         'Verify your claim with a one-time password (OTP) to ensure your lost item is released safely to you. Secure & always safe.',
@@ -99,6 +106,21 @@ const _kStrings = {
     'done': 'Done',
     'back': 'Back',
     'debugOtp': 'Debug OTP',
+    'loginLink': 'Login',
+    'foundAtMeta': 'Found At',
+    'submittedMeta': 'Submitted',
+    'descriptionMeta': 'Description',
+    'itemTypeMeta': 'Item Type',
+    'documentMeta': 'Document',
+    'itemMeta': 'Item',
+    'typeMeta': 'Type',
+    'locationMeta': 'Location',
+    'submittedToMeta': 'Submitted To',
+    'statusMeta': 'Status',
+    'foundMeta': 'Found',
+    'tapToEnlarge': 'Tap to enlarge',
+    'claimForm_sensitiveHint':
+        'Enter the document details that only the true owner should know.',
   },
   'Français (FR)': {
     'title': 'Système d\'Objets Trouvés – Rwanda',
@@ -139,6 +161,12 @@ const _kStrings = {
     'faq1Q': 'Comment récupérer un objet perdu?',
     'faq2Q': 'Quels objets peuvent être réclamés?',
     'faq3Q': 'Combien de temps les objets sont-ils conservés?',
+    'faq1A':
+        'Recherchez votre objet avec votre numéro de document ou votre code de référence. Une fois trouvé, cliquez sur "Voir Détails" et soumettez votre réclamation. Vous recevrez un OTP sur votre téléphone pour vérifier votre identité. Après vérification, votre demande sera examinée et vous pourrez récupérer l’objet au point de retrait indiqué.',
+    'faq2A':
+        'Tout objet trouvé et enregistré par le personnel peut être réclamé. Cela inclut les documents sensibles ainsi que les objets généraux. Une vérification d’identité est toujours requise avant la remise.',
+    'faq3A':
+        'Les objets sont conservés au point de retrait désigné pendant 90 jours maximum. Passé ce délai, le dossier est archivé conformément à la politique nationale.',
     'secureTitle': 'Processus de Réclamation Sécurisé',
     'secureBody':
         'Vérifiez votre réclamation avec un mot de passe à usage unique (OTP) pour vous assurer que votre objet est restitué en toute sécurité.',
@@ -189,6 +217,21 @@ const _kStrings = {
     'done': 'Terminé',
     'back': 'Retour',
     'debugOtp': 'OTP de débogage',
+    'loginLink': 'Login',
+    'foundAtMeta': 'Trouve a',
+    'submittedMeta': 'Depose',
+    'descriptionMeta': 'Description',
+    'itemTypeMeta': 'Type d\'objet',
+    'documentMeta': 'Document',
+    'itemMeta': 'Objet',
+    'typeMeta': 'Type',
+    'locationMeta': 'Lieu',
+    'submittedToMeta': 'Depose a',
+    'statusMeta': 'Statut',
+    'foundMeta': 'Trouve',
+    'tapToEnlarge': 'Appuyez pour agrandir',
+    'claimForm_sensitiveHint':
+        'Entrez les details du document que seul le vrai proprietaire devrait connaitre.',
   },
   'Kinyarwanda (RW)': {
     'title': 'Sisitemu yo Gushakisha Ibintu Byaguhungiye – Rwanda',
@@ -229,6 +272,12 @@ const _kStrings = {
     'faq1Q': 'Nite nasaba igikoresho cyaguhungiye?',
     'faq2Q': 'Ni ibiki bishobora gusobanurwa?',
     'faq3Q': 'Ibintu bibarizwa igihe kingana iki?',
+    'faq1A':
+        'Shakisha igikoresho cyawe ukoresheje nimero y\'inyandiko cyangwa kode ya referanse. Iyo ukibonye, kanda kuri "Reba Amakuru" hanyuma utange ubusabe. Urahabwa OTP kuri telefoni yawe kugira ngo wemeze umwirondoro wawe. Nyuma y\'ibyo, ubusabe bwawe busuzumwa maze ukazafatira igikoresho ahabugenewe.',
+    'faq2A':
+        'Ikintu cyose cyabonetse kandi cyanditswe n\'abakozi gishobora gusabwa. Harimo inyandiko zifite umwihariko n\'ibindi bintu bisanzwe. Mbere yo kugihabwa habanza igenzura ry\'umwirondoro.',
+    'faq3A':
+        'Ibintu bibikwa ku biro byabigenewe mu gihe kitarenze iminsi 90. Iyo bitarasabwe muri icyo gihe, dosiye irabikwa hakurikijwe amabwiriza y\'igihugu.',
     'secureTitle': 'Uburyo Bworoheye kandi Bufite Umutekano',
     'secureBody':
         'Emeza ikibazo cyawe ukoresheje ijambo ry\'inshuro imwe (OTP) kugira ngo igikoresho cyawe gitangwe neza.',
@@ -258,6 +307,7 @@ const _kStrings = {
         'Ibimenyetso by\'uburambe (ibara, brand, ibiri mu mfuko)',
     'claimForm_submit': 'Tanga & Ohereza OTP',
     'otpTitle': 'Kwemeza OTP',
+    'loginLink': 'Login',
     'otpHint': 'OTP yoherejwe kuri telefoni yawe.',
     'otpField': 'Kode ya OTP ari imibare 6',
     'otpVerify': 'Emeza OTP',
@@ -278,6 +328,20 @@ const _kStrings = {
     'done': 'Birangiye',
     'back': 'Subira Inyuma',
     'debugOtp': 'OTP ya tekiniki',
+    'foundAtMeta': 'Byabonywe i',
+    'submittedMeta': 'Byakiriwe',
+    'descriptionMeta': 'Ibisobanuro',
+    'itemTypeMeta': 'Ubwoko bw\'igikoresho',
+    'documentMeta': 'Inyandiko',
+    'itemMeta': 'Igikoresho',
+    'typeMeta': 'Ubwoko',
+    'locationMeta': 'Ahantu',
+    'submittedToMeta': 'Byatangiwe',
+    'statusMeta': 'Imiterere',
+    'foundMeta': 'Byabonywe',
+    'tapToEnlarge': 'Kanda kugira ngo ubigire binini',
+    'claimForm_sensitiveHint':
+        'Andika amakuru y\'inyandiko nyirayo nyawe gusa yagombye kumenya.',
   },
 };
 
@@ -385,6 +449,8 @@ class _PublicPortalState extends State<PublicPortal>
   String _selectedStatus = '';
   bool _loading = false;
   bool _hasSearched = false;
+  bool _footerLoginHovered = false;
+  String? _expandedFaq;
 
   // Results / pagination
   List<Map<String, dynamic>> _recentItems = [];
@@ -663,56 +729,6 @@ class _PublicPortalState extends State<PublicPortal>
     );
   }
 
-  void _showFaqDialog(String question, String answer) {
-    showDialog(
-      context: context,
-      builder: (_) {
-        final screenWidth = MediaQuery.of(context).size.width;
-        final dialogWidth = screenWidth < 520 ? screenWidth - 24 : 460.0;
-
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 24,
-            vertical: 24,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: dialogWidth),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    question,
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(answer, style: const TextStyle(height: 1.6)),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(s['understood']!),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _showCaseDetails(Map<String, dynamic> item) {
     showDialog(
       context: context,
@@ -800,6 +816,7 @@ class _PublicPortalState extends State<PublicPortal>
               ),
               SizedBox(height: _isPhoneWidth(context) ? 28 : 40),
               _buildSecurityBanner(),
+              _buildFooter(),
             ],
           ),
         ),
@@ -1457,7 +1474,7 @@ class _PublicPortalState extends State<PublicPortal>
               crossAxisCount: 2,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              mainAxisExtent: width < 380 ? 254 : 272,
+              mainAxisExtent: width < 380 ? 266 : 286,
             ),
             itemCount: items.length,
             itemBuilder: (_, i) => _buildItemCard(items[i]),
@@ -1472,7 +1489,7 @@ class _PublicPortalState extends State<PublicPortal>
               crossAxisCount: 2,
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              childAspectRatio: 0.78,
+              mainAxisExtent: 300,
             ),
             itemCount: items.length,
             itemBuilder: (_, i) => _buildItemCard(items[i]),
@@ -1482,11 +1499,11 @@ class _PublicPortalState extends State<PublicPortal>
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 270,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: width >= 820 ? 3 : 2,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
-            childAspectRatio: 0.82,
+            mainAxisExtent: width >= 820 ? 292 : 300,
           ),
           itemCount: items.length,
           itemBuilder: (_, i) => _buildItemCard(items[i]),
@@ -1539,6 +1556,9 @@ class _PublicPortalState extends State<PublicPortal>
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 230;
+        final crampedCard =
+            constraints.maxHeight.isFinite &&
+            constraints.maxHeight < (compact ? 280 : 310);
         final isSensitive = _isSensitiveItem(item);
         final photoUrl = _photoUrl(item);
         final title = (item['title']?.toString().trim().isNotEmpty ?? false)
@@ -1547,7 +1567,22 @@ class _PublicPortalState extends State<PublicPortal>
         final description = item['description']?.toString().trim() ?? '';
         final submittedTo = item['pickup_point_name']?.toString().trim() ?? '';
         final foundAt = '${item['district'] ?? '–'}, ${item['sector'] ?? '–'}';
-        final mediaHeight = compact ? 102.0 : 136.0;
+        final documentNumber = item['document_number']?.toString().trim() ?? '';
+        final thirdDetailLabel = isSensitive && documentNumber.isNotEmpty
+            ? s['documentMeta']!
+            : (description.isNotEmpty
+                  ? s['descriptionMeta']!
+                  : s['itemTypeMeta']!);
+        final thirdDetailValue = isSensitive && documentNumber.isNotEmpty
+            ? documentNumber
+            : (description.isNotEmpty
+                  ? description
+                  : _formatItemType(item['item_type']?.toString()));
+        final thirdDetailIcon = isSensitive && documentNumber.isNotEmpty
+            ? Icons.badge_outlined
+            : (description.isNotEmpty
+                  ? Icons.notes_outlined
+                  : Icons.category_outlined);
         final labelStyle = TextStyle(
           color: Colors.grey[600],
           fontSize: _sp(context, compact ? 8.8 : 9.6, min: 8.2),
@@ -1562,7 +1597,7 @@ class _PublicPortalState extends State<PublicPortal>
 
         Widget detailRow(String label, String value, {IconData? icon}) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: EdgeInsets.only(bottom: crampedCard ? 4 : 6),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1594,7 +1629,7 @@ class _PublicPortalState extends State<PublicPortal>
                   child: Text(
                     value.isEmpty ? '-' : value,
                     style: valueStyle,
-                    maxLines: label == 'Description' ? 2 : 1,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -1619,30 +1654,7 @@ class _PublicPortalState extends State<PublicPortal>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 8 : 10,
-                  vertical: compact ? 6 : 7,
-                ),
-                decoration: const BoxDecoration(
-                  color: AppColors.lightBlueFill,
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(12),
-                    topRight: Radius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  '${s['ref']!}: ${item['reference_code']}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                    fontSize: _sp(context, compact ? 10 : 11, min: 9),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              SizedBox(
-                height: mediaHeight,
+              Expanded(
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1808,59 +1820,41 @@ class _PublicPortalState extends State<PublicPortal>
                   ],
                 ),
               ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 8 : 10,
-                    compact ? 8 : 10,
-                    compact ? 8 : 10,
-                    4,
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 8 : 10,
+                  compact ? 8 : 10,
+                  compact ? 8 : 10,
+                  4,
+                ),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 7 : 8,
+                    vertical: crampedCard ? 6 : (compact ? 7 : 8),
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.lightBlueFill),
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: compact ? 7 : 8,
-                          vertical: compact ? 7 : 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF7FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.lightBlueFill),
-                        ),
-                        child: Column(
-                          children: [
-                            detailRow(
-                              'Found At',
-                              foundAt,
-                              icon: Icons.place_outlined,
-                            ),
-                            detailRow(
-                              'Submitted',
-                              submittedTo,
-                              icon: Icons.storefront_outlined,
-                            ),
-                            if (isSensitive &&
-                                (item['document_number']
-                                        ?.toString()
-                                        .isNotEmpty ??
-                                    false))
-                              detailRow(
-                                'Document',
-                                '${item['document_number']}',
-                                icon: Icons.badge_outlined,
-                              ),
-                            if (!compact && description.isNotEmpty)
-                              detailRow(
-                                'Description',
-                                description,
-                                icon: Icons.notes_outlined,
-                              ),
-                          ],
-                        ),
+                      detailRow(
+                        s['foundAtMeta']!,
+                        foundAt,
+                        icon: Icons.place_outlined,
                       ),
-                      const Spacer(),
+                      detailRow(
+                        s['submittedMeta']!,
+                        submittedTo,
+                        icon: Icons.storefront_outlined,
+                      ),
+                      detailRow(
+                        thirdDetailLabel,
+                        thirdDetailValue,
+                        icon: thirdDetailIcon,
+                      ),
                     ],
                   ),
                 ),
@@ -1903,13 +1897,14 @@ class _PublicPortalState extends State<PublicPortal>
 
   Widget _buildSidebar() {
     final faqAnswers = {
-      s['faq1Q']!:
-          'Search for your item using your document number or reference code. Once found, click "View Details" and submit a claim. You will receive an OTP on your phone to verify your identity. After verification, your claim is reviewed and you can collect the item from the designated pickup point.',
-      s['faq2Q']!:
-          'Any item found and registered by staff can be claimed. This includes sensitive documents (National ID, Passport, Driving Licence, Bank Card, Student Card) as well as general items (wallets, bags, phones, glasses, keys, and others). All items require identity verification before release.',
-      s['faq3Q']!:
-          'Items are held at the designated pickup office for up to 90 days. If unclaimed after 90 days, the case is archived and the item may be disposed of or transferred to a central secure storage facility as per national policy.',
+      s['faq1Q']!: s['faq1A']!,
+      s['faq2Q']!: s['faq2A']!,
+      s['faq3Q']!: s['faq3A']!,
     };
+    final disableMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final motionDuration = disableMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1933,28 +1928,67 @@ class _PublicPortalState extends State<PublicPortal>
           title: s['faqTitle']!,
           child: Column(
             children: faqAnswers.entries.map((e) {
-              return InkWell(
-                onTap: () => _showFaqDialog(e.key, e.value),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          e.key,
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 14,
-                          ),
+              final expanded = _expandedFaq == e.key;
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _expandedFaq = expanded ? null : e.key;
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                e.key,
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 14,
+                                  fontWeight: expanded
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            AnimatedRotation(
+                              turns: expanded ? 0.25 : 0,
+                              duration: motionDuration,
+                              curve: Curves.easeOutCubic,
+                              child: const Icon(
+                                Icons.chevron_right,
+                                color: AppColors.primary,
+                                size: 20,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right,
-                        color: AppColors.primary,
-                        size: 20,
-                      ),
-                    ],
+                        AnimatedSize(
+                          duration: motionDuration,
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: expanded
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Text(
+                                    e.value,
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 13,
+                                      height: 1.55,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -2064,6 +2098,73 @@ class _PublicPortalState extends State<PublicPortal>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFooter() {
+    final compact = _isPhoneWidth(context);
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFEAF2F6),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 16 : 24,
+        vertical: compact ? 18 : 22,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 12,
+            spacing: 12,
+            children: [
+              Text(
+                'Rwanda Lost & Found System',
+                style: TextStyle(
+                  color: Colors.grey[700],
+                  fontWeight: FontWeight.w600,
+                  fontSize: _sp(context, 13, min: 12),
+                ),
+              ),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _footerLoginHovered = true),
+                onExit: (_) => setState(() => _footerLoginHovered = false),
+                child: GestureDetector(
+                  onTap: () => context.go('/login'),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _footerLoginHovered
+                          ? AppColors.primary
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOut,
+                      style: TextStyle(
+                        color: _footerLoginHovered
+                            ? Colors.white
+                            : AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: _sp(context, 13, min: 12),
+                      ),
+                      child: Text(s['loginLink']!),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2454,17 +2555,17 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
                       color: Colors.black.withAlpha(150),
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.zoom_in,
                           size: 14,
                           color: Colors.white,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
-                          'Tap to enlarge',
+                          s['tapToEnlarge']!,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -2488,34 +2589,40 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
           _isSensitive
               ? _PublicPortalState._iconForType(item['item_type'] ?? '')
               : Icons.inventory_2_outlined,
-          'Item: $title',
+          '${s['itemMeta']!}: $title',
         ),
         _infoRow(
           Icons.category,
-          'Type: ${item['item_type'].toString().toLowerCase().replaceAll('_', ' ')}',
+          '${s['typeMeta']!}: ${item['item_type'].toString().toLowerCase().replaceAll('_', ' ')}',
         ),
         if (description.isNotEmpty)
-          _infoRow(Icons.description_outlined, 'Description: $description'),
+          _infoRow(
+            Icons.description_outlined,
+            '${s['descriptionMeta']!}: $description',
+          ),
         if (_isSensitive &&
             (item['document_number']?.toString().isNotEmpty ?? false))
           _infoRow(
             Icons.badge_outlined,
-            'Document: ${item['document_number']}',
+            '${s['documentMeta']!}: ${item['document_number']}',
           ),
         _infoRow(
           Icons.location_on,
-          'Location: ${item['district']}, ${item['sector']}',
+          '${s['locationMeta']!}: ${item['district']}, ${item['sector']}',
         ),
         if ((item['pickup_point_name']?.toString().isNotEmpty ?? false))
           _infoRow(
             Icons.storefront_outlined,
-            'Submitted To: ${item['pickup_point_name']}',
+            '${s['submittedToMeta']!}: ${item['pickup_point_name']}',
           ),
         _infoRow(
           Icons.info_outline,
-          'Status: ${_publicStatusLabel(item['status']?.toString())}',
+          '${s['statusMeta']!}: ${_publicStatusLabel(item['status']?.toString())}',
         ),
-        _infoRow(Icons.calendar_today, 'Found: ${item['found_date'] ?? '–'}'),
+        _infoRow(
+          Icons.calendar_today,
+          '${s['foundMeta']!}: ${item['found_date'] ?? '–'}',
+        ),
         const SizedBox(height: 20),
         ElevatedButton(
           onPressed: () => setState(() => _step = 1),
@@ -2540,7 +2647,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     final claimHint = _requiresOtp
         ? s['claimForm_hint']!
         : (_isSensitive
-              ? 'Enter the document details that only the true owner should know.'
+              ? s['claimForm_sensitiveHint']!
               : (s['claimForm_hint_general'] ?? s['claimForm_hint']!));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
