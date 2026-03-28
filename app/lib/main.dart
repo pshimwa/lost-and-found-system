@@ -14,7 +14,7 @@ import 'package:provider/provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeWindowConstraints();
-  final apiService = ApiService();
+  final apiService = await ApiService.create();
   runApp(LostFoundApp(apiService: apiService));
 }
 
