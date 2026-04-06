@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npm run:*)",
+      "Bash(flutter analyze:*)",
+      "Bash(node -e \"require\\(''./config/database''\\).migrate.latest\\(\\).then\\(\\([b,m]\\) => { console.log\\(''Ran:'', m\\); process.exit\\(0\\); }\\).catch\\(e => { console.error\\(e.message\\); process.exit\\(1\\); }\\)\")",
+      "Bash(grep -v \"^$\\\\|info\\\\|warning\")"
+    ]
+  }
+}

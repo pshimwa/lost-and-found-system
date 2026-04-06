@@ -51,6 +51,10 @@ class FoundCase {
     required this.sector,
     required this.title,
     this.documentNumber,
+    this.pickupPointName,
+    this.holderLocationText,
+    this.postedByClientId,
+    this.postedByClientName,
     this.finderDetails,
     this.lastNotifiedDetails,
     this.resolutionDetails,
@@ -67,6 +71,10 @@ class FoundCase {
   final String sector;
   final String title;
   final String? documentNumber;
+  final String? pickupPointName;
+  final String? holderLocationText;
+  final int? postedByClientId;
+  final String? postedByClientName;
   final Map<String, dynamic>? finderDetails;
   final Map<String, dynamic>? lastNotifiedDetails;
   final Map<String, dynamic>? resolutionDetails;
@@ -84,6 +92,12 @@ class FoundCase {
       sector: (json['sector'] ?? '') as String,
       title: (json['title'] ?? '') as String,
       documentNumber: json['document_number'] as String?,
+      pickupPointName: json['pickup_point_name'] as String?,
+      holderLocationText: json['holder_location_text'] as String?,
+      postedByClientId: json['posted_by_client_id'] is num
+          ? (json['posted_by_client_id'] as num).toInt()
+          : int.tryParse('${json['posted_by_client_id'] ?? ''}'),
+      postedByClientName: json['posted_by_client_name'] as String?,
       finderDetails: json['finder_details'] is Map<String, dynamic>
           ? json['finder_details'] as Map<String, dynamic>
           : null,

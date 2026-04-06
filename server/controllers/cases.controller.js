@@ -35,10 +35,29 @@ const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { backupDeletedCase } = require('../services/deletedCaseBackupService');
 const { ensurePublicBlurPhoto } = require('../services/publicPhotoService');
 const { supportsCaseFreeze } = require('../utils/freezeSupport');
+const { supportsFoundCaseCollection } = require('../utils/foundCaseCollectionSupport');
 const {
   buildSensitiveDuplicateError,
   findSensitiveDuplicate
 } = require('../utils/sensitiveDuplicateGuard');
+const {
+  canUserAccessRegistryCollection
+} = require('../utils/registryCollectionAccess');
+const {
+  validateDocumentNumberAgainstCollection
+} = require('../utils/registryCollectionRules');
+
+async function getAccessibleRegistryCollection(collectionId, user) {
+  if (!collectionId) {
+    return null;
+  }
+
+  const collection = await db('registry_collections').where({ id: collectionId }).first();
+  if (!collection) {
+    return null;
+  }
+  return (await canUserAccessRegistryCollection(collectionId, user)) ? collection : null;
+}
 
 function requiresSupervisorApproval(itemType) {
   return STRICT_APPROVAL_ITEM_TYPES.has((itemType || '').toUpperCase());
@@ -178,6 +197,26 @@ function buildFinderSnapshotFromRequest(req) {
 }
 
 function buildFallbackFinderDetails(caseRow) {
+  if (caseRow.posted_by_client_id) {
+    const location = cleanString(caseRow.holder_location_text);
+    const existingNote = cleanString(parseSnapshot(caseRow.finder_details)?.note);
+    const note = [existingNote, location ? `Holding at ${location}` : null]
+      .filter(Boolean)
+      .join(' | ');
+    return buildManualSnapshot(
+      {
+        name: caseRow.posted_by_client_name || 'Citizen Host',
+        phone: caseRow.posted_by_client_phone,
+        email: caseRow.posted_by_client_email,
+        note: note || null
+      },
+      {
+        source: 'CITIZEN_HOST',
+        source_label: 'Citizen Host'
+      }
+    );
+  }
+
   return buildUserSnapshot(
     {
       id: caseRow.created_by,
@@ -188,6 +227,29 @@ function buildFallbackFinderDetails(caseRow) {
       source_label: 'Recorded By Staff'
     }
   );
+}
+
+function buildFinderDetails(caseRow) {
+  const parsedFinder = parseSnapshot(caseRow.finder_details);
+  if (caseRow.posted_by_client_id) {
+    const location = cleanString(caseRow.holder_location_text);
+    const note = [cleanString(parsedFinder?.note), location ? `Holding at ${location}` : null]
+      .filter(Boolean)
+      .join(' | ');
+    return buildManualSnapshot(
+      {
+        name: caseRow.posted_by_client_name || parsedFinder?.name || 'Citizen Host',
+        phone: caseRow.posted_by_client_phone || parsedFinder?.phone,
+        email: caseRow.posted_by_client_email || parsedFinder?.email,
+        note: note || null
+      },
+      {
+        source: 'CITIZEN_HOST',
+        source_label: 'Citizen Host'
+      }
+    );
+  }
+  return parsedFinder || buildFallbackFinderDetails(caseRow);
 }
 
 function buildFallbackLastNotifiedDetails(caseRow) {
@@ -243,11 +305,10 @@ function enrichNotificationRow(row) {
 }
 
 function enrichCaseData(caseRow, notifications, claims, inventory) {
-  const parsedFinder = parseSnapshot(caseRow.finder_details);
   const parsedLastNotified = parseSnapshot(caseRow.last_notified_details);
   const parsedResolution = parseSnapshot(caseRow.resolution_details);
   const latestClaim = claims.find((claim) => claim.status !== 'REJECTED') || claims[0] || null;
-  const finderDetails = parsedFinder || buildFallbackFinderDetails(caseRow);
+  const finderDetails = buildFinderDetails(caseRow);
   const lostMatchReview = caseRow.matched_lost_case_id
     ? getLostFoundNameReview(
         {
@@ -472,9 +533,12 @@ async function resetCaseToUnmatchedState(trx, caseRow, userId, reason) {
 }
 
 async function getCaseWithRelations(caseId) {
-  const caseRow = await db('found_cases as c')
+  const collectionSupported = await supportsFoundCaseCollection();
+  const query = db('found_cases as c')
     .leftJoin('people_registry as p', 'p.id', 'c.matched_person_id')
+    .leftJoin('registry_collections as rc', 'rc.id', 'p.collection_id')
     .leftJoin('lost_cases as lc', 'lc.id', 'c.matched_lost_case_id')
+    .leftJoin('client_users as poster', 'poster.id', 'c.posted_by_client_id')
     .leftJoin('users as creator', 'creator.id', 'c.created_by')
     .leftJoin('users as resolver', 'resolver.id', 'c.resolved_by')
     .select(
@@ -482,6 +546,7 @@ async function getCaseWithRelations(caseId) {
       'p.full_name as matched_full_name',
       'p.phone as matched_phone',
       'p.email as matched_email',
+      'rc.name as matched_collection_name',
       'lc.reference_code as matched_lost_reference',
       'lc.item_type as matched_lost_item_type',
       'lc.document_number as matched_lost_document_number',
@@ -489,12 +554,21 @@ async function getCaseWithRelations(caseId) {
       'lc.reporter_name as matched_lost_reporter_name',
       'lc.reporter_phone as matched_lost_reporter_phone',
       'lc.reporter_email as matched_lost_reporter_email',
+      'poster.full_name as posted_by_client_name',
+      'poster.phone as posted_by_client_phone',
+      'poster.email as posted_by_client_email',
       'creator.full_name as created_by_name',
       'resolver.full_name as resolved_by_name'
     )
     .whereNull('c.deleted_at')
-    .where('c.id', caseId)
-    .first();
+    .where('c.id', caseId);
+
+  if (collectionSupported) {
+    query.leftJoin('registry_collections as cc', 'cc.id', 'c.collection_id');
+    query.select('cc.name as collection_name');
+  }
+
+  const caseRow = await query.first();
 
   if (!caseRow) {
     return null;
@@ -520,10 +594,39 @@ async function createCase(req, res) {
     const recordInInventory = parseBooleanInput(req.body.record_in_inventory, sensitive);
     const finderDetails = buildFinderSnapshotFromRequest(req);
     const normalizedDocument = normalizeSensitiveDocumentDetails(itemType, req.body);
+
+    const collectionSupported = await supportsFoundCaseCollection();
+    const requestedCollectionId = req.body.collection_id ? Number(req.body.collection_id) : null;
+    let collection = null;
+    if (requestedCollectionId && !collectionSupported) {
+      return res.status(400).json({
+        message: 'Collection-aware found cases require the latest database migration.'
+      });
+    }
+    if (requestedCollectionId) {
+      collection = await getAccessibleRegistryCollection(requestedCollectionId, req.user);
+      if (!collection) {
+        return res.status(400).json({ message: 'Collection not found' });
+      }
+      if (collection.item_type !== itemType) {
+        return res.status(400).json({
+          message: `Collection type must match the case item type (${itemType})`
+        });
+      }
+    }
+
+    if (collectionSupported && sensitive && itemType === 'STUDENT_CARD' && !collection) {
+      return res.status(400).json({
+        message: 'Student card cases require a registry collection so matching stays within the correct school.'
+      });
+    }
+
     const missingDocumentFields = sensitive
       ? validateRequiredSensitiveClaimFields(itemType, {
           document_number: normalizedDocument.document_number,
           ...normalizedDocument.details
+        }, {
+          collectionRules: collection
         })
       : [];
 
@@ -539,10 +642,12 @@ async function createCase(req, res) {
     }
 
     if (sensitive) {
-      const documentValidation = validateSensitiveDocumentNumber(
-        itemType,
-        normalizedDocument.document_number
-      );
+      const documentValidation = collection
+        ? validateDocumentNumberAgainstCollection(normalizedDocument.document_number, collection)
+        : validateSensitiveDocumentNumber(
+            itemType,
+            normalizedDocument.document_number
+          );
       if (!documentValidation.ok) {
         return res.status(400).json({ message: documentValidation.message });
       }
@@ -581,6 +686,9 @@ async function createCase(req, res) {
       if (await supportsCaseFreeze()) {
         insertPayload.is_frozen = false;
       }
+      if (collectionSupported) {
+        insertPayload.collection_id = collection?.id ?? null;
+      }
 
       const insertResult = await trx('found_cases').insert(insertPayload);
 
@@ -617,6 +725,7 @@ async function createCase(req, res) {
           category,
           item_type: itemType,
           reference_code: result.referenceCode,
+          collection_id: collection?.id ?? null,
           inventory_tracking_enabled: recordInInventory,
           finder_details: finderDetails
         }
@@ -648,9 +757,11 @@ async function listCases(req, res) {
   try {
     const pagination = sanitizePagination(req.query);
     const filters = req.query;
+    const collectionSupported = await supportsFoundCaseCollection();
 
     const baseQuery = db('found_cases as c')
       .leftJoin('lost_cases as lc', 'lc.id', 'c.matched_lost_case_id')
+      .leftJoin('client_users as poster', 'poster.id', 'c.posted_by_client_id')
       .leftJoin('users as creator', 'creator.id', 'c.created_by')
       .leftJoin('users as resolver', 'resolver.id', 'c.resolved_by')
       .select(
@@ -662,6 +773,9 @@ async function listCases(req, res) {
         'lc.item_type as matched_lost_item_type',
         'lc.document_number as matched_lost_document_number',
         'lc.document_details as matched_lost_document_details',
+        'poster.full_name as posted_by_client_name',
+        'poster.phone as posted_by_client_phone',
+        'poster.email as posted_by_client_email',
         'creator.full_name as created_by_name',
         'resolver.full_name as resolved_by_name',
         db.raw(
@@ -675,6 +789,10 @@ async function listCases(req, res) {
         )
       )
       .whereNull('c.deleted_at');
+    if (collectionSupported) {
+      baseQuery.leftJoin('registry_collections as cc', 'cc.id', 'c.collection_id');
+      baseQuery.select('cc.name as collection_name');
+    }
     applyCaseFilters(baseQuery, filters);
 
     const countQuery = baseQuery.clone().clearSelect().count({ count: 'c.id' }).first();
@@ -695,7 +813,7 @@ async function listCases(req, res) {
             source_label: row.latest_claim_status || 'Claimant'
           })
         : null;
-      const finderDetails = parseSnapshot(row.finder_details) || buildFallbackFinderDetails(row);
+      const finderDetails = buildFinderDetails(row);
       const lostMatchReview = row.matched_lost_case_id
         ? getLostFoundNameReview(
             {
@@ -789,7 +907,8 @@ async function updateCase(req, res) {
       'district',
       'sector',
       'found_date',
-      'document_number'
+      'document_number',
+      'collection_id'
     ]);
     const finderFields = ['finder_name', 'finder_phone', 'finder_email', 'finder_note', 'finder_notes'];
 
@@ -814,10 +933,48 @@ async function updateCase(req, res) {
           details: {}
         };
 
+    const collectionSupported = await supportsFoundCaseCollection();
+    const requestedCollectionId =
+      req.body.collection_id !== undefined &&
+      req.body.collection_id !== null &&
+      req.body.collection_id !== ''
+        ? Number(req.body.collection_id)
+        : null;
+    let nextCollection = null;
+    if (requestedCollectionId && !collectionSupported) {
+      return res.status(400).json({
+        message: 'Collection-aware found cases require the latest database migration.'
+      });
+    }
+    if (requestedCollectionId) {
+      nextCollection = await getAccessibleRegistryCollection(requestedCollectionId, req.user);
+      if (!nextCollection) {
+        return res.status(400).json({ message: 'Collection not found' });
+      }
+      if (nextCollection.item_type !== nextItemType) {
+        return res.status(400).json({
+          message: `Collection type must match the case item type (${nextItemType})`
+        });
+      }
+    } else if (collectionSupported && existing.collection_id && req.body.collection_id === undefined) {
+      nextCollection = await db('registry_collections').where({ id: existing.collection_id }).first();
+      if (nextCollection && nextCollection.item_type !== nextItemType) {
+        nextCollection = null;
+      }
+    }
+
+    if (collectionSupported && nextSensitive && nextItemType === 'STUDENT_CARD' && !nextCollection) {
+      return res.status(400).json({
+        message: 'Student card cases require a registry collection so matching stays within the correct school.'
+      });
+    }
+
     const missingDocumentFields = nextSensitive
       ? validateRequiredSensitiveClaimFields(nextItemType, {
           document_number: normalizedDocument.document_number,
           ...normalizedDocument.details
+        }, {
+          collectionRules: nextCollection
         })
       : [];
 
@@ -833,10 +990,12 @@ async function updateCase(req, res) {
     }
 
     if (nextSensitive) {
-      const documentValidation = validateSensitiveDocumentNumber(
-        nextItemType,
-        normalizedDocument.document_number
-      );
+      const documentValidation = nextCollection
+        ? validateDocumentNumberAgainstCollection(normalizedDocument.document_number, nextCollection)
+        : validateSensitiveDocumentNumber(
+            nextItemType,
+            normalizedDocument.document_number
+          );
       if (!documentValidation.ok) {
         return res.status(400).json({ message: documentValidation.message });
       }
@@ -860,17 +1019,23 @@ async function updateCase(req, res) {
         email: req.body.finder_email ?? existingFinder?.email,
         note: req.body.finder_note ?? req.body.finder_notes ?? existingFinder?.note
       }, {
-        source: 'FINDER',
-        source_label: 'Finder / Brought By'
+        source: existing.posted_by_client_id ? 'CITIZEN_HOST' : 'FINDER',
+        source_label: existing.posted_by_client_id ? 'Citizen Host' : 'Finder / Brought By'
       }));
     }
 
     if (nextSensitive) {
       updatePayload.document_number = normalizedDocument.document_number;
       updatePayload.document_details = serializeDocumentDetails(normalizedDocument.details);
+      if (collectionSupported) {
+        updatePayload.collection_id = nextCollection?.id ?? null;
+      }
     } else {
       updatePayload.document_number = updatePayload.document_number ?? existing.document_number ?? null;
       updatePayload.document_details = null;
+      if (collectionSupported) {
+        updatePayload.collection_id = null;
+      }
     }
 
     updatePayload.updated_at = new Date().toISOString();
@@ -879,6 +1044,7 @@ async function updateCase(req, res) {
       !sameComparableValue(existing.category, updatePayload.category) ||
       !sameComparableValue(existing.item_type, updatePayload.item_type) ||
       !sameComparableValue(existing.document_number, updatePayload.document_number) ||
+      (collectionSupported && !sameComparableValue(existing.collection_id, updatePayload.collection_id)) ||
       !sameComparableValue(parseDocumentDetails(existing.document_details), nextSensitive ? normalizedDocument.details : {}) ||
       !sameComparableValue(existing.title, updatePayload.title ?? existing.title) ||
       !sameComparableValue(existing.description, updatePayload.description ?? existing.description) ||

@@ -31,3 +31,46 @@ const Map<String, List<String>> kRwandaDistricts = {
   'Rutsiro': ['Boneza', 'Gihango', 'Kigeyo', 'Kivumu', 'Manihira', 'Mukura', 'Murunda', 'Musasa', 'Mushonyi', 'Mushubati', 'Nyabirasi', 'Ruhango', 'Rusebeya'],
   'Rwamagana': ['Fumbwe', 'Gahengeri', 'Gishali', 'Karenge', 'Kigabiro', 'Muhazi', 'Munyaga', 'Munyiginya', 'Musha', 'Muyumbu', 'Mwulire', 'Nyakaliro', 'Nzige', 'Rubona'],
 };
+
+/// Province → list of district names
+const Map<String, List<String>> kRwandaProvinces = {
+  'KIGALI': ['Gasabo', 'Kicukiro', 'Nyarugenge'],
+  'NORTHERN': ['Burera', 'Gakenke', 'Gicumbi', 'Musanze', 'Rulindo'],
+  'SOUTHERN': ['Gisagara', 'Huye', 'Kamonyi', 'Muhanga', 'Nyamagabe', 'Nyanza', 'Nyaruguru', 'Ruhango'],
+  'EASTERN': ['Bugesera', 'Gatsibo', 'Kayonza', 'Kirehe', 'Ngoma', 'Nyagatare', 'Rwamagana'],
+  'WESTERN': ['Karongi', 'Ngororero', 'Nyabihu', 'Nyamasheke', 'Rubavu', 'Rusizi', 'Rutsiro'],
+};
+
+/// District → province lookup
+const Map<String, String> kDistrictToProvince = {
+  'Gasabo': 'KIGALI',
+  'Kicukiro': 'KIGALI',
+  'Nyarugenge': 'KIGALI',
+  'Burera': 'NORTHERN',
+  'Gakenke': 'NORTHERN',
+  'Gicumbi': 'NORTHERN',
+  'Musanze': 'NORTHERN',
+  'Rulindo': 'NORTHERN',
+  'Gisagara': 'SOUTHERN',
+  'Huye': 'SOUTHERN',
+  'Kamonyi': 'SOUTHERN',
+  'Muhanga': 'SOUTHERN',
+  'Nyamagabe': 'SOUTHERN',
+  'Nyanza': 'SOUTHERN',
+  'Nyaruguru': 'SOUTHERN',
+  'Ruhango': 'SOUTHERN',
+  'Bugesera': 'EASTERN',
+  'Gatsibo': 'EASTERN',
+  'Kayonza': 'EASTERN',
+  'Kirehe': 'EASTERN',
+  'Ngoma': 'EASTERN',
+  'Nyagatare': 'EASTERN',
+  'Rwamagana': 'EASTERN',
+  'Karongi': 'WESTERN',
+  'Ngororero': 'WESTERN',
+  'Nyabihu': 'WESTERN',
+  'Nyamasheke': 'WESTERN',
+  'Rubavu': 'WESTERN',
+  'Rusizi': 'WESTERN',
+  'Rutsiro': 'WESTERN',
+};

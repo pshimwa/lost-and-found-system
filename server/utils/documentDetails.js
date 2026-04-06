@@ -14,6 +14,34 @@ function normalizeDocumentNumber(value) {
     .replace(/\s+/g, '');
 }
 
+function parseBooleanInput(value, fallback = false) {
+  if (value === undefined || value === null || value === '') {
+    return fallback;
+  }
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  return ['true', '1', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+}
+
+function getCollectionClaimRules(itemType, collectionRules = null) {
+  const normalizedType = String(itemType || '').toUpperCase();
+  return {
+    requiresPassportExpiry: normalizedType === 'PASSPORT'
+      ? parseBooleanInput(collectionRules?.requires_passport_expiry, true)
+      : false,
+    requiresDrivingCategories: normalizedType === 'DRIVING_LICENCE'
+      ? parseBooleanInput(collectionRules?.requires_driving_categories, true)
+      : false,
+    requiresBankAccountNumber: normalizedType === 'BANK_CARD'
+      ? parseBooleanInput(collectionRules?.requires_bank_account_number, true)
+      : false
+  };
+}
+
 function validateSensitiveDocumentNumber(itemType, documentNumber) {
   const normalizedType = String(itemType || '').toUpperCase();
   const normalizedNumber = normalizeDocumentNumber(documentNumber);
@@ -176,11 +204,12 @@ function serializeDocumentDetails(value) {
   return JSON.stringify(value || {});
 }
 
-function compareSensitiveClaim(caseRow, proofAnswers) {
+function compareSensitiveClaim(caseRow, proofAnswers, options = {}) {
   const itemType = String(caseRow.item_type || '').toUpperCase();
   const caseDocumentNumber = normalizeDocumentNumber(caseRow.document_number);
   const caseDetails = parseDocumentDetails(caseRow.document_details);
   const claimDocumentNumber = normalizeDocumentNumber(proofAnswers.document_number);
+  const claimRules = getCollectionClaimRules(itemType, options.collectionRules);
 
   if (!claimDocumentNumber || claimDocumentNumber !== caseDocumentNumber) {
     return false;
@@ -188,11 +217,17 @@ function compareSensitiveClaim(caseRow, proofAnswers) {
 
   switch (itemType) {
     case 'PASSPORT':
+      if (!claimRules.requiresPassportExpiry) {
+        return true;
+      }
       return (
         normalizeDateOnly(proofAnswers.expiry_date) ===
         normalizeDateOnly(caseDetails.expiry_date)
       );
     case 'DRIVING_LICENCE': {
+      if (!claimRules.requiresDrivingCategories) {
+        return true;
+      }
       const caseCategories = normalizeDrivingCategories(caseDetails.categories);
       const claimCategories = normalizeDrivingCategories(proofAnswers.categories);
       return (
@@ -202,6 +237,9 @@ function compareSensitiveClaim(caseRow, proofAnswers) {
       );
     }
     case 'BANK_CARD':
+      if (!claimRules.requiresBankAccountNumber) {
+        return true;
+      }
       return (
         cleanString(proofAnswers.bank_account_number) ===
         cleanString(caseDetails.bank_account_number)
@@ -214,27 +252,28 @@ function compareSensitiveClaim(caseRow, proofAnswers) {
   }
 }
 
-function validateRequiredSensitiveClaimFields(itemType, proofAnswers = {}) {
+function validateRequiredSensitiveClaimFields(itemType, proofAnswers = {}, options = {}) {
   const normalizedType = String(itemType || '').toUpperCase();
+  const claimRules = getCollectionClaimRules(normalizedType, options.collectionRules);
   const missing = [];
 
   if (!cleanString(proofAnswers.document_number)) {
     missing.push('document_number');
   }
 
-  if (normalizedType === 'PASSPORT' && !cleanString(proofAnswers.expiry_date)) {
+  if (claimRules.requiresPassportExpiry && !cleanString(proofAnswers.expiry_date)) {
     missing.push('expiry_date');
   }
 
   if (
-    normalizedType === 'DRIVING_LICENCE' &&
+    claimRules.requiresDrivingCategories &&
     normalizeDrivingCategories(proofAnswers.categories).length === 0
   ) {
     missing.push('categories');
   }
 
   if (
-    normalizedType === 'BANK_CARD' &&
+    claimRules.requiresBankAccountNumber &&
     !cleanString(proofAnswers.bank_account_number)
   ) {
     missing.push('bank_account_number');

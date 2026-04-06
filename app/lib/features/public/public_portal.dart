@@ -1,10 +1,15 @@
 import 'package:app/core/auth/auth_controller.dart';
 import 'package:app/core/constants/app_colors.dart';
 import 'package:app/core/constants/rwanda_locations.dart';
+import 'package:app/core/network/api_service.dart';
 import 'package:app/core/utils/photo_url.dart';
+import 'package:app/features/public/chat_screen.dart';
+import 'package:app/features/public/client_auth_screen.dart';
+import 'package:app/shared/utils/document_input_validation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -107,6 +112,17 @@ const _kStrings = {
     'back': 'Back',
     'debugOtp': 'Debug OTP',
     'loginLink': 'Login',
+    'signIn': 'Sign In',
+    'myAccount': 'My Dashboard',
+    'signOut': 'Sign Out',
+    'provinceLbl': 'Province',
+    'allProvinces': 'All Provinces',
+    'contactFinder': 'Contact Finder via Chat',
+    'postFoundItemBtn': 'Post a Found Item',
+    'foundSensitiveTitle': 'Sensitive Items',
+    'foundSensitiveBody': 'National ID, Passport, Bank Card, Driving Licence, Student Card\n\nPlease bring to the nearest district office or police station. Staff will register them in the system.',
+    'foundNonSensitiveTitle': 'Non-Sensitive Items',
+    'foundNonSensitiveBody': 'Phone, wallet, bag, glasses, keys, and other general items\n\nYou can keep it and post it on this portal. The owner can find and contact you via our secure in-app chat to arrange a handover meeting.',
     'foundAtMeta': 'Found At',
     'submittedMeta': 'Submitted',
     'descriptionMeta': 'Description',
@@ -218,6 +234,17 @@ const _kStrings = {
     'back': 'Retour',
     'debugOtp': 'OTP de débogage',
     'loginLink': 'Login',
+    'signIn': 'Connexion',
+    'myAccount': 'Mon Tableau de Bord',
+    'signOut': 'Déconnexion',
+    'provinceLbl': 'Province',
+    'allProvinces': 'Toutes les Provinces',
+    'contactFinder': 'Contacter via Chat',
+    'postFoundItemBtn': 'Publier un Objet Trouvé',
+    'foundSensitiveTitle': 'Objets Sensibles',
+    'foundSensitiveBody': 'Carte Nationale, Passeport, Carte Bancaire, Permis de Conduire, Carte Étudiante\n\nVeuillez les déposer au bureau de district le plus proche ou au poste de police. Le personnel les enregistrera dans le système.',
+    'foundNonSensitiveTitle': 'Objets Non Sensibles',
+    'foundNonSensitiveBody': 'Téléphone, portefeuille, sac, lunettes, clés, etc.\n\nVous pouvez le garder et le publier sur ce portail. Le propriétaire pourra vous contacter via notre chat sécurisé pour organiser la remise.',
     'foundAtMeta': 'Trouve a',
     'submittedMeta': 'Depose',
     'descriptionMeta': 'Description',
@@ -308,6 +335,17 @@ const _kStrings = {
     'claimForm_submit': 'Tanga & Ohereza OTP',
     'otpTitle': 'Kwemeza OTP',
     'loginLink': 'Login',
+    'signIn': 'Injira',
+    'myAccount': 'Imbaho Yanjye',
+    'signOut': 'Sohoka',
+    'provinceLbl': 'Intara',
+    'allProvinces': 'Intara Zose',
+    'contactFinder': 'Vugana na Wabonanye',
+    'postFoundItemBtn': 'Tanga Ikintu Cyabonetse',
+    'foundSensitiveTitle': 'Ibintu Bifite Ibanga',
+    'foundSensitiveBody': 'Indangamuntu, Pasiporo, Karita ya Banki, Uruhushya rwo Gutwara Imodoka, Karita ya Munyeshuri\n\nBashe bishire ku biro by\'akarere hafi cyangwa mu biro by\'Amapolisi. Abakozi bazabakinjiza mu sisitemu.',
+    'foundNonSensitiveTitle': 'Ibintu Bisanzwe',
+    'foundNonSensitiveBody': 'Telefoni, umufuko w\'amafaranga, igikebe, amaso y\'inzigo, intwari, n\'ibindi\n\nUrashobora kubibika hanyuma ubatangazire hano. Nyir\'ibintu azabashakisha akavugana na we ukoresheje chat yihariye kugira ngo muhuze.',
     'otpHint': 'OTP yoherejwe kuri telefoni yawe.',
     'otpField': 'Kode ya OTP ari imibare 6',
     'otpVerify': 'Emeza OTP',
@@ -443,14 +481,18 @@ class _PublicPortalState extends State<PublicPortal>
   // Search / Filter state
   final _searchController = TextEditingController();
   String _searchMode = 'all';
+  String _selectedProvince = '';
   String _selectedDistrict = '';
-  String _selectedSector = '';
   String _selectedType = '';
   String _selectedStatus = '';
   bool _loading = false;
   bool _hasSearched = false;
   bool _footerLoginHovered = false;
   String? _expandedFaq;
+
+  // Citizen auth — listen so AppBar rebuilds on login/logout
+  ClientAuthController? _clientAuth;
+  bool? _lastKnownClientLoggedIn;
 
   // Results / pagination
   List<Map<String, dynamic>> _recentItems = [];
@@ -469,22 +511,56 @@ class _PublicPortalState extends State<PublicPortal>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_clientAuth == null) {
+      _clientAuth = getClientAuth(context.read<ApiService>());
+      _lastKnownClientLoggedIn = _clientAuth!.isLoggedIn;
+      _clientAuth!.addListener(_onClientAuthChanged);
+    }
+  }
+
+  void _onClientAuthChanged() {
+    if (!mounted || _clientAuth == null) {
+      return;
+    }
+
+    final isLoggedIn = _clientAuth!.isLoggedIn;
+    final authChanged = _lastKnownClientLoggedIn != isLoggedIn;
+    _lastKnownClientLoggedIn = isLoggedIn;
+
+    setState(() {});
+
+    if (!authChanged) {
+      return;
+    }
+
+    if (_hasActiveQuery || _hasActiveFilters) {
+      _search();
+      return;
+    }
+
+    _loadRecentCases();
+  }
+
+  @override
   void dispose() {
+    _clientAuth?.removeListener(_onClientAuthChanged);
     _searchController.dispose();
     _submitGestureRecognizer.dispose();
     super.dispose();
   }
 
+  String get _allProvincesLabel => s['allProvinces'] ?? 'All Provinces';
   String get _allDistrictsLabel => s['allDistricts']!;
-  String get _allSectorsLabel => s['allSectors']!;
   String get _allTypesLabel => s['allTypes']!;
   String get _allStatusesLabel => s['allStatuses']!;
 
-  List<String> get _sectorOptions {
-    if (_selectedDistrict.isEmpty || _selectedDistrict == _allDistrictsLabel) {
-      return [];
+  List<String> get _districtOptions {
+    if (_selectedProvince.isEmpty || _selectedProvince == _allProvincesLabel) {
+      return kRwandaProvinces.values.expand((d) => d).toList()..sort();
     }
-    return kRwandaDistricts[_selectedDistrict] ?? [];
+    return List<String>.from(kRwandaProvinces[_selectedProvince] ?? [])..sort();
   }
 
   double _portalScale(BuildContext context) {
@@ -511,8 +587,8 @@ class _PublicPortalState extends State<PublicPortal>
       MediaQuery.of(context).size.width < 380;
 
   bool get _hasActiveFilters =>
+      _selectedProvince.isNotEmpty ||
       _selectedDistrict.isNotEmpty ||
-      _selectedSector.isNotEmpty ||
       _selectedType.isNotEmpty ||
       _selectedStatus.isNotEmpty;
 
@@ -659,12 +735,13 @@ class _PublicPortalState extends State<PublicPortal>
         }
       }
 
+      if (_selectedProvince.isNotEmpty &&
+          _selectedProvince != _allProvincesLabel) {
+        params['province'] = _selectedProvince;
+      }
       if (_selectedDistrict.isNotEmpty &&
           _selectedDistrict != _allDistrictsLabel) {
         params['district'] = _selectedDistrict;
-      }
-      if (_selectedSector.isNotEmpty && _selectedSector != _allSectorsLabel) {
-        params['sector'] = _selectedSector;
       }
       if (_selectedType.isNotEmpty && _selectedType != _allTypesLabel) {
         params['item_type'] =
@@ -697,7 +774,7 @@ class _PublicPortalState extends State<PublicPortal>
   void _showSubmitHelpDialog() {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
@@ -714,15 +791,79 @@ class _PublicPortalState extends State<PublicPortal>
             ),
           ],
         ),
-        content: Text(s['foundBody']!, style: const TextStyle(height: 1.6)),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Sensitive items section
+              Row(
+                children: [
+                  const Icon(Icons.security, color: AppColors.danger, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    s['foundSensitiveTitle'] ?? 'Sensitive Items',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.danger,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s['foundSensitiveBody'] ??
+                    'National ID, Passport, Bank Card, Driving Licence, Student Card — bring to the nearest district office or police station.',
+                style: const TextStyle(fontSize: 13, height: 1.55),
+              ),
+              const Divider(height: 24),
+              // Non-sensitive items section
+              Row(
+                children: [
+                  const Icon(Icons.inventory_2_outlined, color: AppColors.success, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    s['foundNonSensitiveTitle'] ?? 'Non-Sensitive Items',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.success,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s['foundNonSensitiveBody'] ??
+                    'Phone, wallet, bag, glasses, keys, etc. — keep it and post it on this portal so the owner can contact you via chat.',
+                style: const TextStyle(fontSize: 13, height: 1.55),
+              ),
+            ],
+          ),
+        ),
         actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: Text(s['understood']!),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogCtx);
+              context.go('/post-item');
+            },
+            icon: const Icon(Icons.add_circle_outline, size: 18),
+            label: Text(
+              s['postFoundItemBtn'] ?? 'Post a Found Item',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
-            child: Text(s['understood']!),
           ),
         ],
       ),
@@ -740,8 +881,8 @@ class _PublicPortalState extends State<PublicPortal>
   void _applyLanguage(String lang) {
     setState(() {
       _lang = lang;
+      _selectedProvince = '';
       _selectedDistrict = '';
-      _selectedSector = '';
       _selectedType = '';
       _selectedStatus = '';
     });
@@ -858,7 +999,12 @@ class _PublicPortalState extends State<PublicPortal>
         ],
       ),
       actions: [
-        if (!isNarrow) ...[_buildLangDropdown(), const SizedBox(width: 8)],
+        if (!isNarrow) ...[
+          _buildLangDropdown(),
+          const SizedBox(width: 4),
+          _buildClientAccountButton(isNarrow: false),
+          const SizedBox(width: 4),
+        ],
         if (isNarrow)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -895,6 +1041,7 @@ class _PublicPortalState extends State<PublicPortal>
               ),
             ),
           ),
+        if (isNarrow) _buildClientAccountButton(isNarrow: true),
         if (isNarrow)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
@@ -941,6 +1088,108 @@ class _PublicPortalState extends State<PublicPortal>
           ),
         const SizedBox(width: 8),
       ],
+    );
+  }
+
+  Widget _buildClientAccountButton({required bool isNarrow}) {
+    final clientAuth = getClientAuth(context.read<ApiService>());
+
+    if (clientAuth.isLoggedIn) {
+      final name = clientAuth.clientUser?['full_name'] as String? ?? 'Account';
+      final initials = name
+          .trim()
+          .split(' ')
+          .take(2)
+          .map((w) => w.isNotEmpty ? w[0].toUpperCase() : '')
+          .join();
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 10, horizontal: isNarrow ? 2 : 4),
+        child: PopupMenuButton<String>(
+          tooltip: name,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          onSelected: (v) {
+            if (v == 'dashboard') {
+              context.push('/citizen-dashboard');
+            } else if (v == 'logout') {
+              clientAuth.logout();
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              enabled: false,
+              child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'dashboard',
+              child: Row(children: [
+                const Icon(Icons.dashboard_outlined, size: 16, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(s['myAccount'] ?? 'My Dashboard',
+                    style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
+            PopupMenuItem(
+              value: 'logout',
+              child: Row(children: [
+                const Icon(Icons.logout, size: 16, color: Colors.red),
+                const SizedBox(width: 8),
+                Text(s['signOut'] ?? 'Sign Out',
+                    style: const TextStyle(color: Colors.red, fontSize: 13)),
+              ]),
+            ),
+          ],
+          child: CircleAvatar(
+            radius: 17,
+            backgroundColor: AppColors.accent,
+            child: Text(
+              initials.isEmpty ? '?' : initials,
+              style: const TextStyle(
+                  color: Color(0xFF1C2B36),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (isNarrow) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Material(
+          color: Colors.white.withAlpha(18),
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            onTap: () async {
+              await showClientAuthDialog(context);
+            },
+            borderRadius: BorderRadius.circular(10),
+            child: const Padding(
+              padding: EdgeInsets.all(10),
+              child: Icon(Icons.person_outline, size: 20, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          await showClientAuthDialog(context);
+        },
+        icon: const Icon(Icons.person_outline, size: 16, color: Colors.white),
+        label: Text(s['signIn'] ?? 'Sign In',
+            style: const TextStyle(color: Colors.white, fontSize: 13)),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: Colors.white54),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+      ),
     );
   }
 
@@ -1160,6 +1409,26 @@ class _PublicPortalState extends State<PublicPortal>
                     final denseDesktop = c.maxWidth < 980;
                     final filterWidgets = [
                       _buildFilterChip(
+                        label: s['provinceLbl'] ?? 'Province',
+                        value: _selectedProvince.isEmpty
+                            ? _allProvincesLabel
+                            : _selectedProvince,
+                        dense: denseDesktop,
+                        options: [
+                          _allProvincesLabel,
+                          ...kRwandaProvinces.keys,
+                        ],
+                        onChanged: (v) {
+                          setState(() {
+                            _selectedProvince = (v == _allProvincesLabel)
+                                ? ''
+                                : (v ?? '');
+                            _selectedDistrict = '';
+                          });
+                          _search();
+                        },
+                      ),
+                      _buildFilterChip(
                         label: s['districtLbl']!,
                         value: _selectedDistrict.isEmpty
                             ? _allDistrictsLabel
@@ -1167,30 +1436,15 @@ class _PublicPortalState extends State<PublicPortal>
                         dense: denseDesktop,
                         options: [
                           _allDistrictsLabel,
-                          ...kRwandaDistricts.keys.toList()..sort(),
+                          ..._districtOptions,
                         ],
                         onChanged: (v) {
                           setState(() {
                             _selectedDistrict = (v == _allDistrictsLabel)
                                 ? ''
                                 : (v ?? '');
-                            _selectedSector = '';
                           });
-                        },
-                      ),
-                      _buildFilterChip(
-                        label: s['sectorLbl']!,
-                        value: _selectedSector.isEmpty
-                            ? _allSectorsLabel
-                            : _selectedSector,
-                        dense: denseDesktop,
-                        options: [_allSectorsLabel, ..._sectorOptions],
-                        onChanged: (v) {
-                          setState(
-                            () => _selectedSector = (v == _allSectorsLabel)
-                                ? ''
-                                : (v ?? ''),
-                          );
+                          _search();
                         },
                       ),
                       _buildFilterChip(
@@ -1206,6 +1460,7 @@ class _PublicPortalState extends State<PublicPortal>
                                 ? ''
                                 : (v ?? ''),
                           );
+                          _search();
                         },
                       ),
                       _buildFilterChip(
@@ -1221,6 +1476,7 @@ class _PublicPortalState extends State<PublicPortal>
                                 ? ''
                                 : (v ?? ''),
                           );
+                          _search();
                         },
                         labelBuilder: _publicStatusLabel,
                       ),
@@ -1663,7 +1919,7 @@ class _PublicPortalState extends State<PublicPortal>
                         child: Image.network(
                           photoUrl,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
+                          errorBuilder: (ctx, e, s) =>
                               Container(color: const Color(0xFFE8EEF2)),
                         ),
                       )
@@ -2208,6 +2464,21 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   String get _itemType =>
       widget.item['item_type']?.toString().toUpperCase() ?? '';
 
+  Map<String, dynamic>? get _collectionRulesMap {
+    final raw = widget.item['collection_rules'];
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    return null;
+  }
+
+  RegistryCollectionRules get _collectionRules =>
+      RegistryCollectionRules.fromCollection(
+        _collectionRulesMap,
+        itemTypeFallback: _itemType,
+      );
+
   bool get _requiresOtp => _itemType == 'NATIONAL_ID';
 
   int get _finalStepIndex => _requiresOtp ? 3 : 2;
@@ -2243,7 +2514,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
                     child: Image.network(
                       _photoUrl,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Padding(
+                      errorBuilder: (ctx, e, s) => const Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
                           'Image preview is not available.',
@@ -2540,7 +2811,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
                     height: 170,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    errorBuilder: (ctx, e, s) => const SizedBox.shrink(),
                   ),
                 ),
                 Positioned(
@@ -2624,12 +2895,122 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
           '${s['foundMeta']!}: ${item['found_date'] ?? '–'}',
         ),
         const SizedBox(height: 20),
+        _buildStep0Cta(),
+      ],
+    );
+  }
+
+  Widget _buildStep0Cta() {
+    final isCitizenPosted = widget.item['posted_by_client_id'] != null;
+
+    if (!_isSensitive && isCitizenPosted) {
+      // Non-sensitive item posted by a citizen — contact via chat
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.lightBlueFill,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.chat_bubble_outline, color: AppColors.primary, size: 18),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'This item is held by the person who found it. Log in and use the in-app chat to contact them and arrange a handover meeting.',
+                    style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: () async {
+              final api = context.read<ApiService>();
+              final clientAuth = getClientAuth(api);
+              if (!clientAuth.isLoggedIn) {
+                if (!mounted) return;
+                final loggedIn = await showClientAuthDialog(
+                  context,
+                  message: 'Log in to contact the person who found this item.',
+                );
+                if (!loggedIn || !mounted) return;
+              }
+              final caseId = widget.item['id'] as int;
+              final title = (widget.item['title']?.toString().trim().isNotEmpty ?? false)
+                  ? widget.item['title'].toString()
+                  : (widget.item['item_type']?.toString() ?? 'Item');
+              final holderLoc = widget.item['holder_location_text'] as String?;
+              final rootContext = Navigator.of(context, rootNavigator: true).context;
+              if (mounted) {
+                Navigator.pop(context);
+              }
+              await Future<void>.delayed(Duration.zero);
+              if (!rootContext.mounted) return;
+              await showFloatingChatWindow(
+                rootContext,
+                caseId: caseId,
+                caseTitle: title,
+                holderLocationText: holderLoc,
+                isMyItem: false,
+                initialCaseStatus: widget.item['status'] as String?,
+              );
+            },
+            icon: const Icon(Icons.chat, size: 18),
+            label: Text(
+              s['contactFinder'] ?? 'Contact Finder via Chat',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Sensitive item or non-citizen-posted — standard claim flow
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_isSensitive)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.danger.withAlpha(12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.danger.withAlpha(60)),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.security, color: AppColors.danger, size: 18),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'This is a sensitive document held at a district office or police station. Complete the claim form to verify ownership and arrange collection.',
+                    style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_isSensitive) const SizedBox(height: 12),
         ElevatedButton(
           onPressed: () => setState(() => _step = 1),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.accent,
             foregroundColor: const Color(0xFF1C2B36),
             padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
           child: Text(
             s['claimDialog_cta']!,
@@ -2649,6 +3030,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
         : (_isSensitive
               ? s['claimForm_sensitiveHint']!
               : (s['claimForm_hint_general'] ?? s['claimForm_hint']!));
+    final collectionRules = _collectionRules;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2670,17 +3052,30 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
           const SizedBox(height: 12),
         ] else ...[
           const SizedBox(height: 12),
-          _field(_documentFieldLabel(), _documentCtrl),
+          _field(
+            _documentFieldLabel(),
+            _documentCtrl,
+            type: collectionRules.documentKeyboardType,
+            inputFormatters: collectionRules.documentInputFormatters,
+            maxLength: collectionRules.documentNumberMaxLength,
+          ),
           const SizedBox(height: 12),
-          if (_itemType == 'PASSPORT') ...[
+          if (_itemType == 'PASSPORT' &&
+              collectionRules.requiresPassportExpiry) ...[
             _field('Passport Expiry Date (YYYY-MM-DD)', _passportExpiryCtrl),
             const SizedBox(height: 12),
           ],
-          if (_itemType == 'BANK_CARD') ...[
-            _field('Bank Account Number', _bankAccountCtrl),
+          if (_itemType == 'BANK_CARD' &&
+              collectionRules.requiresBankAccountNumber) ...[
+            _field(
+              'Bank Number on Card',
+              _bankAccountCtrl,
+              maxLength: collectionRules.bankAccountNumberMaxLength,
+            ),
             const SizedBox(height: 12),
           ],
-          if (_itemType == 'DRIVING_LICENCE') ...[
+          if (_itemType == 'DRIVING_LICENCE' &&
+              collectionRules.requiresDrivingCategories) ...[
             const Text(
               'Licence Categories',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -2939,10 +3334,14 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     String label,
     TextEditingController ctrl, {
     TextInputType type = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
+    int? maxLength,
   }) {
     return TextField(
       controller: ctrl,
       keyboardType: type,
+      inputFormatters: inputFormatters,
+      maxLength: maxLength,
       decoration: InputDecoration(labelText: label),
     );
   }

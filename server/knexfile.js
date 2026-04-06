@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const dbType = process.env.DB_TYPE || 'sqlite';
 

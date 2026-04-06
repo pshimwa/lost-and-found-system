@@ -1,7 +1,8 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -19,8 +20,11 @@ const reportsRoutes = require('./routes/reports.routes');
 const adminRoutes = require('./routes/admin.routes');
 const webhooksRoutes = require('./routes/webhooks.routes');
 const lostCasesRoutes = require('./routes/lostCases.routes');
+const clientRoutes = require('./routes/client.routes');
 const { startMatchingQueue } = require('./services/matchingQueueService');
 const { startAdminPasswordResetCleanup } = require('./services/adminPasswordResetService');
+const { startClientPasswordResetCleanup } = require('./services/clientPasswordResetService');
+const { initWebSocket } = require('./services/websocket');
 
 const app = express();
 
@@ -77,6 +81,7 @@ app.use('/public', publicRoutes);
 app.use('/', reportsRoutes);
 app.use('/', adminRoutes);
 app.use('/', webhooksRoutes);
+app.use('/', clientRoutes);
 
 app.use((error, _req, res, _next) => {
   if (error.message?.includes('Unsupported file type')) {
@@ -97,6 +102,12 @@ const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '0.0.0.0';
 startMatchingQueue();
 startAdminPasswordResetCleanup();
-app.listen(port, host, () => {
+startClientPasswordResetCleanup();
+
+const httpServer = http.createServer(app);
+initWebSocket(httpServer);
+
+httpServer.listen(port, host, () => {
   console.log(`Lost & Found server running on http://${host}:${port}`);
+  console.log(`WebSocket chat available at ws://${host}:${port}/ws/chat`);
 });

@@ -4,6 +4,9 @@ import 'package:app/core/theme/app_theme.dart';
 import 'package:app/core/window/window_constraints.dart';
 import 'package:app/features/admin/admin_portal.dart';
 import 'package:app/features/auth/login_screen.dart';
+import 'package:app/features/public/chat_screen.dart';
+import 'package:app/features/public/citizen_dashboard.dart';
+import 'package:app/features/public/citizen_post_item_screen.dart';
 import 'package:app/features/public/public_portal.dart';
 import 'package:app/features/staff/staff_portal.dart';
 import 'package:app/shared/widgets/portal_minimum_guard.dart';
@@ -62,7 +65,10 @@ class _AppRouterState extends State<_AppRouter> {
         final isAuthenticated = auth.isAuthenticated;
         final role = auth.role;
 
-        if (location == '/public') {
+        // Citizen-facing routes don't require staff/admin auth
+        const citizenRoutes = {'/public', '/citizen-dashboard', '/post-item'};
+        if (citizenRoutes.contains(location) ||
+            location.startsWith('/chat/')) {
           return null;
         }
 
@@ -110,6 +116,28 @@ class _AppRouterState extends State<_AppRouter> {
           path: '/public',
           builder: (context, state) =>
               const PortalMinimumGuard(child: PublicPortal()),
+        ),
+        GoRoute(
+          path: '/citizen-dashboard',
+          builder: (context, state) => const CitizenDashboard(),
+        ),
+        GoRoute(
+          path: '/post-item',
+          builder: (context, state) => const CitizenPostItemScreen(),
+        ),
+        GoRoute(
+          path: '/chat/:caseId',
+          builder: (context, state) {
+            final caseId = int.tryParse(state.pathParameters['caseId'] ?? '') ?? 0;
+            final extra = state.extra as Map<String, dynamic>?;
+            return ChatScreen(
+              caseId: caseId,
+              caseTitle: extra?['title'] as String? ?? 'Chat',
+              holderLocationText: extra?['holder_location_text'] as String?,
+              isMyItem: extra?['is_my_item'] as bool? ?? false,
+              initialCaseStatus: extra?['case_status'] as String?,
+            );
+          },
         ),
       ],
     );

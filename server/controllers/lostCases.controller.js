@@ -16,7 +16,7 @@ const {
   validateRequiredSensitiveClaimFields,
   validateSensitiveDocumentNumber
 } = require('../utils/documentDetails');
-const { parseSnapshot } = require('../utils/personSnapshots');
+const { parseSnapshot, buildManualSnapshot } = require('../utils/personSnapshots');
 const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const {
   buildSensitiveDuplicateError,
@@ -52,9 +52,33 @@ function sameComparableValue(left, right) {
   return JSON.stringify(comparableValue(left)) === JSON.stringify(comparableValue(right));
 }
 
+function buildMatchedFoundFinderDetails(row) {
+  const parsedFinder = parseSnapshot(row.matched_found_finder_details);
+  if (row.matched_found_posted_by_client_id) {
+    const location = cleanString(row.matched_found_holder_location_text);
+    const note = [cleanString(parsedFinder?.note), location ? `Holding at ${location}` : null]
+      .filter(Boolean)
+      .join(' | ');
+    return buildManualSnapshot(
+      {
+        name: row.matched_found_posted_by_client_name || parsedFinder?.name || 'Citizen Host',
+        phone: row.matched_found_posted_by_client_phone || parsedFinder?.phone,
+        email: row.matched_found_posted_by_client_email || parsedFinder?.email,
+        note: note || null
+      },
+      {
+        source: 'CITIZEN_HOST',
+        source_label: 'Citizen Host'
+      }
+    );
+  }
+  return parsedFinder;
+}
+
 async function getLostCaseByIdInternal(lostCaseId) {
   const row = await db('lost_cases as lc')
     .leftJoin('found_cases as fc', 'fc.id', 'lc.matched_found_case_id')
+    .leftJoin('client_users as poster', 'poster.id', 'fc.posted_by_client_id')
     .leftJoin('users as creator', 'creator.id', 'lc.created_by')
     .select(
       'lc.*',
@@ -65,6 +89,11 @@ async function getLostCaseByIdInternal(lostCaseId) {
       'fc.document_number as matched_found_document_number',
       'fc.document_details as matched_found_document_details',
       'fc.finder_details as matched_found_finder_details',
+      'fc.posted_by_client_id as matched_found_posted_by_client_id',
+      'fc.holder_location_text as matched_found_holder_location_text',
+      'poster.full_name as matched_found_posted_by_client_name',
+      'poster.phone as matched_found_posted_by_client_phone',
+      'poster.email as matched_found_posted_by_client_email',
       'creator.full_name as created_by_name'
     )
     .where('lc.id', lostCaseId)
@@ -74,13 +103,14 @@ async function getLostCaseByIdInternal(lostCaseId) {
     return null;
   }
 
+  const matchedFoundFinderDetails = buildMatchedFoundFinderDetails(row);
   const matchReview = row.matched_found_case_id
     ? getLostFoundNameReview(
         {
           item_type: row.matched_found_item_type,
           document_number: row.matched_found_document_number,
           document_details: row.matched_found_document_details,
-          finder_details: row.matched_found_finder_details
+          finder_details: matchedFoundFinderDetails
         },
         row
       )
@@ -89,10 +119,11 @@ async function getLostCaseByIdInternal(lostCaseId) {
   return {
     ...row,
     document_details: parseDocumentDetails(row.document_details),
+    matched_found_finder_details: matchedFoundFinderDetails,
     matched_found_name_aligned: matchReview ? matchReview.matches : null,
     matched_found_name_warning: matchReview?.warning || null,
     matched_found_name_overlap_tokens: matchReview?.overlapTokens || [],
-    matched_found_finder_name: parseSnapshot(row.matched_found_finder_details)?.name
+    matched_found_finder_name: matchedFoundFinderDetails?.name || null
   };
 }
 
@@ -226,6 +257,7 @@ async function listLostCases(req, res) {
     const pagination = sanitizePagination(req.query);
     const query = db('lost_cases as lc')
       .leftJoin('found_cases as fc', 'fc.id', 'lc.matched_found_case_id')
+      .leftJoin('client_users as poster', 'poster.id', 'fc.posted_by_client_id')
       .select(
         'lc.*',
         'fc.reference_code as matched_found_reference',
@@ -233,7 +265,12 @@ async function listLostCases(req, res) {
         'fc.item_type as matched_found_item_type',
         'fc.document_number as matched_found_document_number',
         'fc.document_details as matched_found_document_details',
-        'fc.finder_details as matched_found_finder_details'
+        'fc.finder_details as matched_found_finder_details',
+        'fc.posted_by_client_id as matched_found_posted_by_client_id',
+        'fc.holder_location_text as matched_found_holder_location_text',
+        'poster.full_name as matched_found_posted_by_client_name',
+        'poster.phone as matched_found_posted_by_client_phone',
+        'poster.email as matched_found_posted_by_client_email'
       );
 
     if (req.query.status) {
@@ -262,13 +299,14 @@ async function listLostCases(req, res) {
     const [countRow, rows] = await Promise.all([filteredCountQuery, rowsQuery]);
     return res.json({
       data: rows.map((row) => {
+        const matchedFoundFinderDetails = buildMatchedFoundFinderDetails(row);
         const matchReview = row.matched_found_case_id
           ? getLostFoundNameReview(
               {
                 item_type: row.matched_found_item_type,
                 document_number: row.matched_found_document_number,
                 document_details: row.matched_found_document_details,
-                finder_details: row.matched_found_finder_details
+                finder_details: matchedFoundFinderDetails
               },
               row
             )
@@ -277,10 +315,11 @@ async function listLostCases(req, res) {
         return {
           ...row,
           document_details: parseDocumentDetails(row.document_details),
+          matched_found_finder_details: matchedFoundFinderDetails,
           matched_found_name_aligned: matchReview ? matchReview.matches : null,
           matched_found_name_warning: matchReview?.warning || null,
           matched_found_name_overlap_tokens: matchReview?.overlapTokens || [],
-          matched_found_finder_name: parseSnapshot(row.matched_found_finder_details)?.name
+          matched_found_finder_name: matchedFoundFinderDetails?.name || null
         };
       }),
       meta: {

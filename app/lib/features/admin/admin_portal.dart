@@ -516,6 +516,22 @@ Widget _statTile(String label, String value, {Color? valueColor}) {
   );
 }
 
+String _formatAdminDateTimeValue(dynamic value) {
+  final raw = value?.toString();
+  if (raw == null || raw.isEmpty) {
+    return '-';
+  }
+
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) {
+    return raw;
+  }
+
+  final local = parsed.toLocal();
+  final two = (int n) => n.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
+}
+
 String _adminPhotoUrl(BuildContext context, String? rawPath) {
   final baseUrl = context
       .read<AuthController>()
@@ -583,34 +599,51 @@ class _AdminDashboardPageState extends State<_AdminDashboardPage> {
   Future<void> _load() async {
     final api = context.read<AuthController>().apiService.client;
     setState(() => _loading = true);
-    final results = await Future.wait([
-      api.get<Map<String, dynamic>>(
-        '/reports/cases',
-        queryParameters: {'groupBy': 'status'},
-      ),
-      api.get<Map<String, dynamic>>(
-        '/reports/cases',
-        queryParameters: {'groupBy': 'district'},
-      ),
-      api.get<List<dynamic>>('/reports/inventory'),
-    ]);
-    final statusRes = results[0] as Response<Map<String, dynamic>>;
-    final caseRes = results[1] as Response<Map<String, dynamic>>;
-    final invRes = results[2] as Response<List<dynamic>>;
-    setState(() {
-      _statusBreakdown = _buildStatusBreakdown(
-        ((statusRes.data?['results'] ?? []) as List)
+    try {
+      final results = await Future.wait([
+        api.get<Map<String, dynamic>>(
+          '/reports/cases',
+          queryParameters: {'groupBy': 'status'},
+        ),
+        api.get<Map<String, dynamic>>(
+          '/reports/cases',
+          queryParameters: {'groupBy': 'district'},
+        ),
+        api.get<List<dynamic>>('/reports/inventory'),
+      ]);
+      final statusRes = results[0] as Response<Map<String, dynamic>>;
+      final caseRes = results[1] as Response<Map<String, dynamic>>;
+      final invRes = results[2] as Response<List<dynamic>>;
+      if (!mounted) return;
+      setState(() {
+        _statusBreakdown = _buildStatusBreakdown(
+          ((statusRes.data?['results'] ?? []) as List)
+              .map((e) => e as Map<String, dynamic>)
+              .toList(),
+        );
+        _casesByDistrict = ((caseRes.data?['results'] ?? []) as List)
             .map((e) => e as Map<String, dynamic>)
-            .toList(),
+            .toList();
+        _inventory = (invRes.data ?? [])
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+        _loading = false;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load dashboard')
+          : 'Failed to load dashboard';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg.toString())),
       );
-      _casesByDistrict = ((caseRes.data?['results'] ?? []) as List)
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
-      _inventory = (invRes.data ?? [])
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
-      _loading = false;
-    });
+      setState(() {
+        _statusBreakdown = const [];
+        _casesByDistrict = const [];
+        _inventory = const [];
+        _loading = false;
+      });
+    }
   }
 
   List<Map<String, dynamic>> _buildStatusBreakdown(
@@ -900,6 +933,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
   Future<List<Map<String, dynamic>>> _searchRegistryOptions({
     String? query,
     String? documentType,
+    int? collectionId,
   }) async {
     final normalizedQuery = query?.trim() ?? '';
     final sensitiveTypes = {
@@ -916,12 +950,12 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
         .get<Map<String, dynamic>>(
           '/admin/registry',
           queryParameters: {
-            'pageSize': 20,
-            if (normalizedQuery.isNotEmpty) 'full_name': normalizedQuery,
-            if (normalizedQuery.isNotEmpty) 'document_number': normalizedQuery,
+            'pageSize': 30,
+            if (normalizedQuery.isNotEmpty) 'q': normalizedQuery,
             if (documentType != null &&
                 sensitiveTypes.contains(documentType.toUpperCase()))
               'document_type': documentType,
+            if (collectionId != null) 'collection_id': collectionId,
           },
         );
 
@@ -987,6 +1021,93 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
       '${snapshot['email'] ?? snapshot['reporter_email'] ?? ''}'.trim(),
     ].where((entry) => entry.isNotEmpty).toList();
     return parts.isEmpty ? '-' : parts.join(' | ');
+  }
+
+  bool _isCitizenHostedData(Map<String, dynamic> row) {
+    final raw = row['posted_by_client_id'];
+    if (raw is num) {
+      return raw.toInt() > 0;
+    }
+    return int.tryParse('${raw ?? ''}') != null;
+  }
+
+  String _hostTypeLabel(Map<String, dynamic> row) {
+    return _isCitizenHostedData(row) ? 'Citizen Host' : 'Office / Station';
+  }
+
+  String _hostLocationLabel(Map<String, dynamic> row) {
+    if (_isCitizenHostedData(row)) {
+      final holderLocation = '${row['holder_location_text'] ?? ''}'.trim();
+      if (holderLocation.isNotEmpty) {
+        return holderLocation;
+      }
+      final citizenName = '${row['posted_by_client_name'] ?? ''}'.trim();
+      if (citizenName.isNotEmpty) {
+        return citizenName;
+      }
+      return 'Citizen-held item';
+    }
+
+    final pickupPoint = '${row['pickup_point_name'] ?? ''}'.trim();
+    return pickupPoint.isNotEmpty ? pickupPoint : 'District office / station';
+  }
+
+  Widget _hostInfoCell({
+    required bool isCitizenHosted,
+    required String label,
+    required String detail,
+  }) {
+    final backgroundColor = isCitizenHosted
+        ? const Color(0xFFE6F6EA)
+        : const Color(0xFFEAF2FF);
+    final foregroundColor = isCitizenHosted
+        ? const Color(0xFF216E39)
+        : AppColors.primary;
+    final icon = isCitizenHosted
+        ? Icons.person_pin_circle_outlined
+        : Icons.apartment_outlined;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: foregroundColor),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: foregroundColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 150,
+            child: Text(
+              detail,
+              style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Map<String, dynamic> _documentDetailsMap(dynamic raw) {
@@ -1278,16 +1399,21 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                         ),
                         const SizedBox(height: 12),
                         if (sensitive) ...[
-                          TextFormField(
-                            controller: documentNumberCtrl,
-                            autovalidateMode: AutovalidateMode.onUserInteraction,
-                            decoration: inputDecoration('Document Number'),
-                            validator: (value) =>
-                                validateSensitiveDocumentNumberForUi(
-                                  itemType,
-                                  value,
-                                ),
-                          ),
+                          Builder(builder: (ctx) {
+                            final rules = DocumentTypeRules.forType(itemType);
+                            return TextFormField(
+                              controller: documentNumberCtrl,
+                              autovalidateMode: AutovalidateMode.onUserInteraction,
+                              keyboardType: rules.keyboardType,
+                              inputFormatters: rules.formatters,
+                              maxLength: rules.maxLength,
+                              decoration: inputDecoration('Document Number').copyWith(
+                                hintText: rules.hint,
+                                counterText: '',
+                              ),
+                              validator: rules.validate,
+                            );
+                          }),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: documentNamesCtrl,
@@ -1910,6 +2036,8 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
               'Submitted At',
               _dateTimeLabel(data['created_at']?.toString()),
             ),
+            MapEntry('Hosted Through', _hostTypeLabel(data)),
+            MapEntry('Host Location', _hostLocationLabel(data)),
             MapEntry('Pickup Point', '${data['pickup_point_name'] ?? '-'}'),
             MapEntry(
               'Matched Lost Report',
@@ -2548,6 +2676,14 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
     final registrySearchCtrl = TextEditingController(
       text: matchedName ?? data['document_number']?.toString() ?? '',
     );
+    // Load collections for the filter
+    List<Map<String, dynamic>> registryCollections = [];
+    try {
+      final colRes = await context.read<AuthController>().apiService.client
+          .get<List<dynamic>>('/admin/registry/collections');
+      registryCollections = (colRes.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+    } catch (_) {}
+    int? selectedCollectionId;
     List<Map<String, dynamic>> registryOptions = await _searchRegistryOptions(
       query: registrySearchCtrl.text,
       documentType: data['item_type']?.toString(),
@@ -2573,6 +2709,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
               final results = await _searchRegistryOptions(
                 query: registrySearchCtrl.text,
                 documentType: data['item_type']?.toString(),
+                collectionId: selectedCollectionId,
               );
               setModalState(() {
                 registryOptions = results;
@@ -2640,6 +2777,19 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                             'Submitted',
                             _dateTimeLabel(data['created_at']?.toString()),
                           ),
+                          MapEntry(
+                            'Hosted Through',
+                            _hostTypeLabel(data),
+                          ),
+                          MapEntry(
+                            'Host Location',
+                            _hostLocationLabel(data),
+                          ),
+                          if (_isCitizenHostedData(data))
+                            MapEntry(
+                              'Citizen Account',
+                              '${data['posted_by_client_name'] ?? _personSnapshot(data['finder_details'])?['name'] ?? '-'}',
+                            ),
                           MapEntry(
                             'Pickup Point',
                             '${data['pickup_point_name'] ?? '-'}',
@@ -3167,23 +3317,50 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                   if (selectedStatus == 'MATCHED' ||
                       selectedStatus == 'NOTIFIED') ...[
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: registrySearchCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'Search Registry Person',
-                        hintText: 'Name or document number',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
+                    if (registryCollections.isNotEmpty)
+                      DropdownButtonFormField<int>(
+                        isExpanded: true,
+                        value: selectedCollectionId,
+                        decoration: InputDecoration(
+                          labelText: 'Filter by Collection',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          isDense: true,
                         ),
-                        isDense: true,
+                        hint: const Text('All collections', overflow: TextOverflow.ellipsis),
+                        items: [
+                          const DropdownMenuItem<int>(value: null, child: Text('All collections', overflow: TextOverflow.ellipsis)),
+                          ...registryCollections.map((c) => DropdownMenuItem<int>(
+                            value: (c['id'] as num).toInt(),
+                            child: Text('${c['name']} (${c['item_type']})', overflow: TextOverflow.ellipsis),
+                          )),
+                        ],
+                        onChanged: (v) {
+                          setModalState(() => selectedCollectionId = v);
+                          reloadRegistryOptions();
+                        },
                       ),
-                      onSubmitted: (_) => reloadRegistryOptions(),
-                    ),
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: reloadRegistryOptions,
-                      icon: const Icon(Icons.search, size: 16),
-                      label: const Text('Search Registry'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: registrySearchCtrl,
+                            decoration: InputDecoration(
+                              labelText: 'Search Registry Person',
+                              hintText: 'Name or document number',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              isDense: true,
+                            ),
+                            onSubmitted: (_) => reloadRegistryOptions(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: reloadRegistryOptions,
+                          icon: const Icon(Icons.search, size: 16),
+                          label: const Text('Search'),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     SizedBox(
@@ -3214,16 +3391,11 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                                     style: const TextStyle(fontSize: 13),
                                   ),
                                   subtitle: Text(
-                                    '${row['document_type'] ?? '-'} • ${row['document_number'] ?? '-'}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey[600],
-                                    ),
+                                    '${row['collection_name'] ?? row['document_type'] ?? '-'} • ${row['document_number'] ?? '-'}',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey[600]),
                                   ),
                                   onChanged: (value) {
-                                    setModalState(
-                                      () => selectedRegistryId = value,
-                                    );
+                                    setModalState(() => selectedRegistryId = value);
                                   },
                                 );
                               },
@@ -3377,7 +3549,7 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
           'type': 'REGISTRY',
           'title': '${data['matched_full_name'] ?? '-'}',
           'subtitle':
-              'Registry match • ${data['matched_phone'] ?? data['matched_email'] ?? '-'}',
+              '${data['matched_collection_name'] != null ? '${data['matched_collection_name']} • ' : 'Registry match • '}${data['matched_phone'] ?? data['matched_email'] ?? '-'}',
           'registry_person_id': matchedPersonId,
         },
       if (matchedLostCaseId != null)
@@ -3729,13 +3901,14 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
             : _adminViewportTableHeight(constraints, reservedHeight: 220);
         final table = _caseMode == 'FOUND'
             ? PortalDataTable(
-                minWidth: 1240,
+                minWidth: 1420,
                 columns: const [
                   PortalTableColumn(label: 'Reference'),
                   PortalTableColumn(label: 'Title'),
                   PortalTableColumn(label: 'Item Type'),
                   PortalTableColumn(label: 'District'),
                   PortalTableColumn(label: 'Sector'),
+                  PortalTableColumn(label: 'Host'),
                   PortalTableColumn(label: 'People'),
                   PortalTableColumn(label: 'Status'),
                 ],
@@ -3748,6 +3921,21 @@ class _AdminCasesPageState extends State<_AdminCasesPage> {
                       Text(_adminFormatLabel(c.itemType)),
                       Text(c.district),
                       Text(c.sector),
+                      _hostInfoCell(
+                        isCitizenHosted: c.postedByClientId != null,
+                        label: c.postedByClientId != null
+                            ? 'Citizen Host'
+                            : 'Office / Station',
+                        detail: c.postedByClientId != null
+                            ? ((c.holderLocationText?.trim().isNotEmpty ?? false)
+                                  ? c.holderLocationText!.trim()
+                                  : ((c.postedByClientName?.trim().isNotEmpty ?? false)
+                                        ? c.postedByClientName!.trim()
+                                        : 'Citizen-held item'))
+                            : ((c.pickupPointName?.trim().isNotEmpty ?? false)
+                                  ? c.pickupPointName!.trim()
+                                  : 'District office / station'),
+                      ),
                       _peopleSummaryCell(
                         status: c.status,
                         finder: c.finderDetails,
@@ -4925,6 +5113,93 @@ class _ReportsPageState extends State<_ReportsPage> {
     return '${snapshot['name'] ?? snapshot['claimer_name'] ?? snapshot['reporter_name'] ?? snapshot['full_name'] ?? snapshot['recipient'] ?? '-'}';
   }
 
+  bool _isCitizenHostedData(Map<String, dynamic> row) {
+    final raw = row['posted_by_client_id'];
+    if (raw is num) {
+      return raw.toInt() > 0;
+    }
+    return int.tryParse('${raw ?? ''}') != null;
+  }
+
+  String _hostTypeLabel(Map<String, dynamic> row) {
+    return _isCitizenHostedData(row) ? 'Citizen Host' : 'Office / Station';
+  }
+
+  String _hostLocationLabel(Map<String, dynamic> row) {
+    if (_isCitizenHostedData(row)) {
+      final holderLocation = '${row['holder_location_text'] ?? ''}'.trim();
+      if (holderLocation.isNotEmpty) {
+        return holderLocation;
+      }
+      final citizenName = '${row['posted_by_client_name'] ?? ''}'.trim();
+      if (citizenName.isNotEmpty) {
+        return citizenName;
+      }
+      return 'Citizen-held item';
+    }
+
+    final pickupPoint = '${row['pickup_point_name'] ?? ''}'.trim();
+    return pickupPoint.isNotEmpty ? pickupPoint : 'District office / station';
+  }
+
+  Widget _hostInfoCell({
+    required bool isCitizenHosted,
+    required String label,
+    required String detail,
+  }) {
+    final backgroundColor = isCitizenHosted
+        ? const Color(0xFFE6F6EA)
+        : const Color(0xFFEAF2FF);
+    final foregroundColor = isCitizenHosted
+        ? const Color(0xFF216E39)
+        : AppColors.primary;
+    final icon = isCitizenHosted
+        ? Icons.person_pin_circle_outlined
+        : Icons.apartment_outlined;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: foregroundColor),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: foregroundColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 150,
+            child: Text(
+              detail,
+              style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   String _reportPeopleSummary(Map<String, dynamic> row) {
     final status = '${row['status'] ?? ''}'.toUpperCase();
     Map<String, dynamic>? snapshot = _reportSnapshot(row['finder_details']);
@@ -4985,13 +5260,14 @@ class _ReportsPageState extends State<_ReportsPage> {
                     ),
                   )
                 : PortalDataTable(
-                    minWidth: 1500,
+                    minWidth: 1640,
                     columns: const [
                       PortalTableColumn(label: 'Reference'),
                       PortalTableColumn(label: 'Title'),
                       PortalTableColumn(label: 'Item Type'),
                       PortalTableColumn(label: 'District'),
                       PortalTableColumn(label: 'Sector'),
+                      PortalTableColumn(label: 'Host'),
                       PortalTableColumn(label: 'People'),
                       PortalTableColumn(label: 'Pickup Point'),
                       PortalTableColumn(label: 'Created'),
@@ -5011,6 +5287,11 @@ class _ReportsPageState extends State<_ReportsPage> {
                           ),
                           Text('${row['district'] ?? '-'}'),
                           Text('${row['sector'] ?? '-'}'),
+                          _hostInfoCell(
+                            isCitizenHosted: _isCitizenHostedData(row),
+                            label: _hostTypeLabel(row),
+                            detail: _hostLocationLabel(row),
+                          ),
                           Text(
                             _reportPeopleSummary(row),
                             overflow: TextOverflow.ellipsis,
@@ -5962,21 +6243,922 @@ class _UserManagementPageState extends State<_UserManagementPage> {
   }
 }
 
-// ─── Registry ─────────────────────────────────────────────────────────────────
+// ─── Registry (Collections + Entries) ────────────────────────────────────────
 
 class _RegistryManagementPage extends StatefulWidget {
   const _RegistryManagementPage();
   @override
-  State<_RegistryManagementPage> createState() =>
-      _RegistryManagementPageState();
+  State<_RegistryManagementPage> createState() => _RegistryManagementPageState();
 }
 
 class _RegistryManagementPageState extends State<_RegistryManagementPage> {
+  // null = collections list; non-null = drilled into a collection
+  Map<String, dynamic>? _selectedCollection;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_selectedCollection != null) {
+      return _RegistryEntriesView(
+        collection: _selectedCollection!,
+        onBack: () => setState(() => _selectedCollection = null),
+      );
+    }
+    return _RegistryCollectionsView(
+      onOpen: (col) => setState(() => _selectedCollection = col),
+    );
+  }
+}
+
+// ── Collections list ──────────────────────────────────────────────────────────
+
+class _RegistryCollectionsView extends StatefulWidget {
+  const _RegistryCollectionsView({required this.onOpen});
+  final void Function(Map<String, dynamic> col) onOpen;
+
+  @override
+  State<_RegistryCollectionsView> createState() => _RegistryCollectionsViewState();
+}
+
+class _RegistryCollectionsViewState extends State<_RegistryCollectionsView> {
   bool _loading = true;
-  List<Map<String, dynamic>> _rows = const [];
+  List<Map<String, dynamic>> _collections = [];
+
+  bool _canAccessCollectionData(Map<String, dynamic> col) {
+    return col['can_access_data'] != false;
+  }
+
+  bool _canEditCollection(Map<String, dynamic> col) {
+    return col['can_edit'] == true;
+  }
+
+  bool _canDeleteCollection(Map<String, dynamic> col) {
+    return col['can_delete'] == true;
+  }
+
+  Future<void> _openCollection(Map<String, dynamic> col) async {
+    if (_canAccessCollectionData(col)) {
+      widget.onOpen(col);
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('This collection is restricted. Only selected staff can open its data.'),
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final res = await context.read<AuthController>().apiService.client
+          .get<List<dynamic>>('/admin/registry/collections');
+      if (mounted) {
+        setState(() {
+          _collections = (res.data ?? []).map((e) => e as Map<String, dynamic>).toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Widget _buildCollectionRulesSection({
+    required String itemType,
+    required RegistryCollectionRules rules,
+    required TextEditingController docLimitCtrl,
+    required TextEditingController bankNumberLimitCtrl,
+    required bool saving,
+    required ValueChanged<RegistryCollectionRules> onRulesChanged,
+  }) {
+    RegistryCollectionRules updateRules({
+      String? documentNumberCharset,
+      bool? requiresPassportExpiry,
+      bool? requiresDrivingCategories,
+      bool? requiresBankAccountNumber,
+    }) {
+      return RegistryCollectionRules(
+        itemType: rules.itemType,
+        documentNumberMaxLength: rules.documentNumberMaxLength,
+        documentNumberCharset:
+            documentNumberCharset ?? rules.documentNumberCharset,
+        requiresPassportExpiry:
+            requiresPassportExpiry ?? rules.requiresPassportExpiry,
+        requiresDrivingCategories:
+            requiresDrivingCategories ?? rules.requiresDrivingCategories,
+        requiresBankAccountNumber:
+            requiresBankAccountNumber ?? rules.requiresBankAccountNumber,
+        bankAccountNumberMaxLength: rules.bankAccountNumberMaxLength,
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Collection Matching Rules',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: docLimitCtrl,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Document Number Limit *',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            value: rules.documentNumberCharset,
+            decoration: InputDecoration(
+              labelText: 'Document Number Content *',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              isDense: true,
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'ALPHANUMERIC',
+                child: Text('Letters and numbers'),
+              ),
+              DropdownMenuItem(
+                value: 'NUMERIC_ONLY',
+                child: Text('Numbers only'),
+              ),
+            ],
+            onChanged: saving
+                ? null
+                : (value) {
+                    if (value != null) {
+                      onRulesChanged(updateRules(documentNumberCharset: value));
+                    }
+                  },
+          ),
+          if (itemType == 'PASSPORT') ...[
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              value: rules.requiresPassportExpiry,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Require passport expiry date'),
+              onChanged: saving
+                  ? null
+                  : (value) => onRulesChanged(
+                        updateRules(requiresPassportExpiry: value),
+                      ),
+            ),
+          ],
+          if (itemType == 'DRIVING_LICENCE') ...[
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              value: rules.requiresDrivingCategories,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Require driving categories'),
+              onChanged: saving
+                  ? null
+                  : (value) => onRulesChanged(
+                        updateRules(requiresDrivingCategories: value),
+                      ),
+            ),
+          ],
+          if (itemType == 'BANK_CARD') ...[
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              value: rules.requiresBankAccountNumber,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Require bank/account number'),
+              onChanged: saving
+                  ? null
+                  : (value) => onRulesChanged(
+                        updateRules(requiresBankAccountNumber: value),
+                      ),
+            ),
+            if (rules.requiresBankAccountNumber) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: bankNumberLimitCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Bank Number Limit *',
+                  border:
+                      OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createCollection() async {
+    final api = context.read<AuthController>().apiService.client;
+    final nameCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    String itemType = 'NATIONAL_ID';
+    var collectionRules = RegistryCollectionRules.defaultsForType(itemType);
+    final docLimitCtrl = TextEditingController(
+      text: '${collectionRules.documentNumberMaxLength}',
+    );
+    final bankNumberLimitCtrl = TextEditingController(
+      text: '${collectionRules.bankAccountNumberMaxLength ?? 16}',
+    );
+    bool saving = false;
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+        title: const Text('New Registry Collection'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Collection Name *',
+                  hintText: 'e.g. University of Rwanda Student Cards 2024',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                value: itemType,
+                decoration: InputDecoration(
+                  labelText: 'Document Type *',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'NATIONAL_ID', child: Text('National ID')),
+                  DropdownMenuItem(value: 'PASSPORT', child: Text('Passport')),
+                  DropdownMenuItem(value: 'DRIVING_LICENCE', child: Text('Driving Licence')),
+                  DropdownMenuItem(value: 'BANK_CARD', child: Text('Bank Card')),
+                  DropdownMenuItem(value: 'STUDENT_CARD', child: Text('Student Card')),
+                ],
+                onChanged: saving
+                    ? null
+                    : (v) {
+                        if (v != null) {
+                          final nextRules =
+                              RegistryCollectionRules.defaultsForType(v);
+                          set(() {
+                            itemType = v;
+                            collectionRules = nextRules;
+                            docLimitCtrl.text =
+                                '${nextRules.documentNumberMaxLength}';
+                            bankNumberLimitCtrl.text =
+                                '${nextRules.bankAccountNumberMaxLength ?? 16}';
+                          });
+                        }
+                      },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Description (optional)',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+              const SizedBox(height: 14),
+              _buildCollectionRulesSection(
+                itemType: itemType,
+                rules: collectionRules,
+                docLimitCtrl: docLimitCtrl,
+                bankNumberLimitCtrl: bankNumberLimitCtrl,
+                saving: saving,
+                onRulesChanged: (nextRules) {
+                  set(() => collectionRules = nextRules);
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: saving ? null : () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              set(() => saving = true);
+              try {
+                collectionRules = RegistryCollectionRules(
+                  itemType: itemType,
+                  documentNumberMaxLength:
+                      int.tryParse(docLimitCtrl.text.trim()) ??
+                      collectionRules.documentNumberMaxLength,
+                  documentNumberCharset: collectionRules.documentNumberCharset,
+                  requiresPassportExpiry:
+                      collectionRules.requiresPassportExpiry,
+                  requiresDrivingCategories:
+                      collectionRules.requiresDrivingCategories,
+                  requiresBankAccountNumber:
+                      collectionRules.requiresBankAccountNumber,
+                  bankAccountNumberMaxLength:
+                      int.tryParse(bankNumberLimitCtrl.text.trim()) ??
+                      collectionRules.bankAccountNumberMaxLength,
+                );
+                await api.post('/admin/registry/collections', data: {
+                  'name': nameCtrl.text.trim(),
+                  'item_type': itemType,
+                  if (descCtrl.text.trim().isNotEmpty) 'description': descCtrl.text.trim(),
+                  ...collectionRules.toPayload(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } on DioException catch (e) {
+                final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg.toString())));
+                set(() => saving = false);
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Create'),
+          ),
+        ],
+      )),
+    );
+
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    docLimitCtrl.dispose();
+    bankNumberLimitCtrl.dispose();
+    if (created == true) _load();
+  }
+
+  Future<void> _editCollection(Map<String, dynamic> col) async {
+    final api = context.read<AuthController>().apiService.client;
+    final nameCtrl = TextEditingController(text: '${col['name'] ?? ''}');
+    final descCtrl = TextEditingController(text: '${col['description'] ?? ''}');
+    final itemType = '${col['item_type'] ?? ''}'.toUpperCase();
+    var collectionRules = RegistryCollectionRules.fromCollection(col);
+    final docLimitCtrl = TextEditingController(
+      text: '${collectionRules.documentNumberMaxLength}',
+    );
+    final bankNumberLimitCtrl = TextEditingController(
+      text: '${collectionRules.bankAccountNumberMaxLength ?? 16}',
+    );
+    bool saving = false;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+        title: const Text('Edit Registry Collection'),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Collection Name *',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: 'Description (optional)',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _buildCollectionRulesSection(
+                  itemType: itemType,
+                  rules: collectionRules,
+                  docLimitCtrl: docLimitCtrl,
+                  bankNumberLimitCtrl: bankNumberLimitCtrl,
+                  saving: saving,
+                  onRulesChanged: (nextRules) {
+                    set(() => collectionRules = nextRules);
+                  },
+                ),
+              ],
+            ),
+          ),
+        actions: [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: saving ? null : () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              set(() => saving = true);
+              try {
+                collectionRules = RegistryCollectionRules(
+                  itemType: itemType,
+                  documentNumberMaxLength:
+                      int.tryParse(docLimitCtrl.text.trim()) ??
+                      collectionRules.documentNumberMaxLength,
+                  documentNumberCharset: collectionRules.documentNumberCharset,
+                  requiresPassportExpiry:
+                      collectionRules.requiresPassportExpiry,
+                  requiresDrivingCategories:
+                      collectionRules.requiresDrivingCategories,
+                  requiresBankAccountNumber:
+                      collectionRules.requiresBankAccountNumber,
+                  bankAccountNumberMaxLength:
+                      int.tryParse(bankNumberLimitCtrl.text.trim()) ??
+                      collectionRules.bankAccountNumberMaxLength,
+                );
+                await api.patch('/admin/registry/collections/${col['id']}', data: {
+                  'name': nameCtrl.text.trim(),
+                  'description': descCtrl.text.trim(),
+                  ...collectionRules.toPayload(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } on DioException catch (e) {
+                final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg.toString())));
+                }
+                set(() => saving = false);
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Save'),
+          ),
+        ],
+      )),
+    );
+
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    docLimitCtrl.dispose();
+    bankNumberLimitCtrl.dispose();
+    if (updated == true) _load();
+  }
+
+  Future<void> _manageCollectionAccess(Map<String, dynamic> col) async {
+    final api = context.read<AuthController>().apiService.client;
+    List<Map<String, dynamic>> users = const [];
+    try {
+      final res = await api.get<Map<String, dynamic>>('/admin/users');
+      users = ((res.data?['data'] ?? []) as List)
+          .map((entry) => entry as Map<String, dynamic>)
+          .where((entry) =>
+              '${entry['role'] ?? ''}'.toUpperCase() == 'STAFF' &&
+              (entry['is_active'] == true || entry['is_active'] == 1))
+          .toList()
+        ..sort((left, right) => '${left['full_name'] ?? ''}'
+            .toLowerCase()
+            .compareTo('${right['full_name'] ?? ''}'.toLowerCase()));
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? e.response!.data['message'] ?? 'Failed to load staff'
+          : 'Failed to load staff';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg.toString())),
+      );
+      return;
+    }
+
+    final selectedIds = ((col['allowed_user_ids'] as List?) ?? const [])
+        .map((entry) => int.tryParse('$entry'))
+        .whereType<int>()
+        .toSet();
+    bool saving = false;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Text('Access for "${col['name']}"'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.lightBlueFill,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Leave this empty to keep the collection open to all staff. Checked staff are allowed to open this collection. Unchecked staff will not see or open it. Matching still remains global.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.primary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 320,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: users.map((user) {
+                        final userId = (user['id'] as num).toInt();
+                        final checked = selectedIds.contains(userId);
+                        return CheckboxListTile(
+                          value: checked,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text('${user['full_name'] ?? 'Staff'}'),
+                          subtitle: Text('${user['email'] ?? '-'}'),
+                          onChanged: saving
+                              ? null
+                              : (value) {
+                                  setModalState(() {
+                                    if (value == true) {
+                                      selectedIds.add(userId);
+                                    } else {
+                                      selectedIds.remove(userId);
+                                    }
+                                  });
+                                },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setModalState(() => saving = true);
+                      try {
+                        await api.patch('/admin/registry/collections/${col['id']}', data: {
+                          'allowed_user_ids': selectedIds.toList()..sort(),
+                        });
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx, true);
+                        }
+                      } on DioException catch (e) {
+                        final msg = (e.response?.data is Map)
+                            ? e.response!.data['message'] ?? 'Failed'
+                            : 'Failed';
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(msg.toString())),
+                          );
+                        }
+                        setModalState(() => saving = false);
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Save Access'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (updated == true) {
+      _load();
+    }
+  }
+
+  Future<void> _deleteCollection(Map<String, dynamic> col) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete "${col['name']}"?'),
+        content: const Text('This collection must be empty before it can be deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await context.read<AuthController>().apiService.client
+          .delete('/admin/registry/collections/${col['id']}');
+      _load();
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  static const _typeColors = {
+    'NATIONAL_ID': Color(0xFF1565C0),
+    'PASSPORT': Color(0xFF6A1B9A),
+    'DRIVING_LICENCE': Color(0xFF2E7D32),
+    'BANK_CARD': Color(0xFFE65100),
+    'STUDENT_CARD': Color(0xFF00838F),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return _adminCard(
+      title: 'Registry Collections',
+      action: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18), tooltip: 'Refresh'),
+          const SizedBox(width: 4),
+          ElevatedButton.icon(
+            onPressed: _createCollection,
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('New Collection'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            ),
+          ),
+        ],
+      ),
+      child: Expanded(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _collections.isEmpty
+            ? const Center(child: Text('No collections yet. Create one above.', style: TextStyle(color: Colors.grey)))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Collections keep student cards and other sensitive documents separated by organisation, school, or batch.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: LayoutBuilder(builder: (ctx, constraints) {
+                      final width = constraints.maxWidth;
+                      final columns = width >= 1360
+                          ? 4
+                          : width >= 1080
+                          ? 3
+                          : width >= 700
+                          ? 2
+                          : 1;
+                      final ratio = columns == 1
+                          ? 3.0
+                          : columns == 4
+                          ? 1.22
+                          : 1.42;
+                      return GridView.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                          childAspectRatio: ratio,
+                        ),
+                        itemCount: _collections.length,
+                        itemBuilder: (ctx, index) {
+                           final col = _collections[index];
+                           final count = (col['entry_count'] ?? 0) as num;
+                           final type = (col['item_type'] as String? ?? '').toUpperCase();
+                           final color = _typeColors[type] ?? AppColors.primary;
+                           final owner = (col['created_by_name'] as String? ?? '').trim();
+                           final canEdit = _canEditCollection(col);
+                           final canDelete = _canDeleteCollection(col);
+                           final allowedUserNames = ((col['allowed_user_names'] as List?) ?? const [])
+                               .map((entry) => '$entry')
+                               .where((entry) => entry.trim().isNotEmpty)
+                               .toList();
+                           final isRestricted = col['is_restricted'] == true;
+                           return InkWell(
+                             borderRadius: BorderRadius.circular(12),
+                             onTap: () => _openCollection(col),
+                             child: Container(
+                               padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: color.withAlpha(60)),
+                                boxShadow: [BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 6, offset: const Offset(0, 2))],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(color: color.withAlpha(18), borderRadius: BorderRadius.circular(6)),
+                                              child: Text(
+                                                type,
+                                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (isRestricted)
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFFF4E5),
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: const Text(
+                                                  'Restricted',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF9A5B00),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuButton<String>(
+                                        onSelected: (v) {
+                                          if (v == 'access') _manageCollectionAccess(col);
+                                          if (v == 'edit') _editCollection(col);
+                                          if (v == 'delete') _deleteCollection(col);
+                                        },
+                                        itemBuilder: (_) => [
+                                          const PopupMenuItem(
+                                            value: 'access',
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.lock_outline, size: 16),
+                                                SizedBox(width: 8),
+                                                Text('Access'),
+                                              ],
+                                            ),
+                                          ),
+                                          if (canEdit)
+                                            const PopupMenuItem(
+                                              value: 'edit',
+                                              child: Row(
+                                                children: [
+                                                  Icon(Icons.edit_outlined, size: 16),
+                                                  SizedBox(width: 8),
+                                                  Text('Edit'),
+                                                ],
+                                              ),
+                                            ),
+                                          if (canDelete)
+                                            const PopupMenuItem(
+                                              value: 'delete',
+                                              child: Row(
+                                                children: [
+                                                  Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                                                  SizedBox(width: 8),
+                                                  Text('Delete', style: TextStyle(color: Colors.red)),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                        child: const Icon(Icons.more_vert, size: 18, color: Colors.grey),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    col['name'] as String? ?? '',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if ((col['description'] as String? ?? '').isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      col['description'] as String,
+                                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                  if (owner.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Owner: $owner',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                  if (isRestricted && allowedUserNames.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Allowed: ${allowedUserNames.join(', ')}',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                  const Spacer(),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.people_outline, size: 14, color: color),
+                                      const SizedBox(width: 6),
+                                      Text('$count entries', style: TextStyle(fontSize: 13, color: color, fontWeight: FontWeight.w600)),
+                                      const Spacer(),
+                                      const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    }),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// ── Entries within a collection ───────────────────────────────────────────────
+
+class _RegistryEntriesView extends StatefulWidget {
+  const _RegistryEntriesView({required this.collection, required this.onBack});
+  final Map<String, dynamic> collection;
+  final VoidCallback onBack;
+
+  @override
+  State<_RegistryEntriesView> createState() => _RegistryEntriesViewState();
+}
+
+class _RegistryEntriesViewState extends State<_RegistryEntriesView> {
+  bool _loading = true;
+  List<Map<String, dynamic>> _rows = [];
   final _searchCtrl = TextEditingController();
-  String? _documentType;
-  String? _errorMessage;
+  String? _error;
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -5990,545 +7172,687 @@ class _RegistryManagementPageState extends State<_RegistryManagementPage> {
     super.dispose();
   }
 
+  int get _collectionId => (widget.collection['id'] as num).toInt();
+  String get _itemType => (widget.collection['item_type'] as String? ?? '').toUpperCase();
+  RegistryCollectionRules get _collectionRules =>
+      RegistryCollectionRules.fromCollection(widget.collection);
+
+  Map<String, dynamic> _entryDetailsMap(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return raw;
+    }
+    if (raw is Map) {
+      return raw.map((key, value) => MapEntry('$key', value));
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        }
+        if (decoded is Map) {
+          return decoded.map((key, value) => MapEntry('$key', value));
+        }
+      } catch (_) {}
+    }
+    return const {};
+  }
+
+  Map<String, dynamic> _buildEntryDetailsPayload({
+    required TextEditingController expiryCtrl,
+    required TextEditingController bankAccountCtrl,
+    required TextEditingController institutionCtrl,
+    required Set<String> drivingCategories,
+  }) {
+    return {
+      if (_itemType == 'PASSPORT' && _collectionRules.requiresPassportExpiry)
+        'expiry_date': expiryCtrl.text.trim(),
+      if (_itemType == 'BANK_CARD' &&
+          (_collectionRules.requiresBankAccountNumber ||
+              bankAccountCtrl.text.trim().isNotEmpty))
+        'bank_account_number': bankAccountCtrl.text.trim(),
+      if (_itemType == 'DRIVING_LICENCE' &&
+          (_collectionRules.requiresDrivingCategories ||
+              drivingCategories.isNotEmpty))
+        'categories': drivingCategories.toList()..sort(),
+      if (_itemType == 'STUDENT_CARD' &&
+          institutionCtrl.text.trim().isNotEmpty)
+        'institution_name': institutionCtrl.text.trim(),
+    };
+  }
+
+  String? _validateRegistryEntryExtras({
+    required RegistryCollectionRules rules,
+    required TextEditingController expiryCtrl,
+    required TextEditingController bankAccountCtrl,
+    required Set<String> drivingCategories,
+  }) {
+    if (_itemType == 'PASSPORT' && rules.requiresPassportExpiry) {
+      final value = expiryCtrl.text.trim();
+      if (value.isEmpty) {
+        return 'Passport expiry date is required.';
+      }
+      if (DateTime.tryParse(value) == null) {
+        return 'Passport expiry must use YYYY-MM-DD.';
+      }
+    }
+
+    if (_itemType == 'DRIVING_LICENCE' &&
+        rules.requiresDrivingCategories &&
+        drivingCategories.isEmpty) {
+      return 'Select at least one driving category.';
+    }
+
+    if (_itemType == 'BANK_CARD' &&
+        rules.requiresBankAccountNumber &&
+        bankAccountCtrl.text.trim().isEmpty) {
+      return 'Bank number is required for this collection.';
+    }
+
+    return null;
+  }
+
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _errorMessage = null;
-    });
-    final query = _searchCtrl.text.trim();
+    setState(() { _loading = true; _error = null; });
     try {
-      final res = await context
-          .read<AuthController>()
-          .apiService
-          .client
-          .get<Map<String, dynamic>>(
-            '/admin/registry',
-            queryParameters: {
-              'pageSize': 200,
-              if (query.isNotEmpty) 'q': query,
-              if (_documentType != null) 'document_type': _documentType,
-            },
-          );
-      if (!mounted) return;
-      setState(() {
-        _rows = ((res.data?['data'] ?? []) as List)
-            .map((e) => e as Map<String, dynamic>)
-            .toList();
-        _loading = false;
-        _errorMessage = null;
+      final res = await context.read<AuthController>().apiService.client
+          .get<Map<String, dynamic>>('/admin/registry', queryParameters: {
+        'collection_id': _collectionId,
+        'pageSize': 300,
+        if (_searchCtrl.text.trim().isNotEmpty) 'q': _searchCtrl.text.trim(),
       });
+      if (mounted) {
+        setState(() {
+          _rows = ((res.data?['data'] ?? []) as List).map((e) => e as Map<String, dynamic>).toList();
+          _loading = false;
+        });
+      }
     } on DioException catch (e) {
-      if (!mounted) return;
-      final msg = (e.response?.data is Map)
-          ? (e.response!.data['message'] ?? 'Failed to load registry')
-          : 'Failed to load registry';
-      setState(() {
-        _loading = false;
-        _errorMessage = msg.toString();
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg.toString())),
-      );
+      if (mounted) setState(() { _error = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed'; _loading = false; });
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _errorMessage = 'Failed to load registry';
-      });
+      if (mounted) setState(() { _error = 'Failed to load entries'; _loading = false; });
     }
   }
 
-  Future<void> _editRegistryEntry(Map<String, dynamic> row) async {
+  Future<void> _addEntry() async {
     final api = context.read<AuthController>().apiService.client;
-    final messenger = ScaffoldMessenger.of(context);
     final formKey = GlobalKey<FormState>();
-    final documentNumberCtrl = TextEditingController(
-      text: '${row['document_number'] ?? ''}',
+    final docNumCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final expiryCtrl = TextEditingController();
+    final bankAccountCtrl = TextEditingController();
+    final institutionCtrl = TextEditingController();
+    final drivingCategories = <String>{};
+    bool saving = false;
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+        title: Text('Add Entry to "${widget.collection['name']}"'),
+        content: SizedBox(
+          width: 480,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(8)),
+                    child: Text('Type: $_itemType', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary)),
+                  ),
+                  const SizedBox(height: 12),
+                  Builder(builder: (bCtx) {
+                    final rules = _collectionRules;
+                    return TextFormField(
+                      controller: docNumCtrl,
+                      enabled: !saving,
+                      keyboardType: rules.documentKeyboardType,
+                      inputFormatters: rules.documentInputFormatters,
+                      maxLength: rules.documentNumberMaxLength,
+                      decoration: InputDecoration(
+                        labelText: 'Document Number *',
+                        hintText: rules.documentHint,
+                        counterText: '',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        isDense: true,
+                      ),
+                      validator: rules.validateDocumentNumber,
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: nameCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Full Name *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: phoneCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Phone *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: emailCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                  ),
+                  if (_itemType == 'PASSPORT' &&
+                      _collectionRules.requiresPassportExpiry) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: expiryCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(labelText: 'Passport Expiry Date *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                      validator: (value) => (value == null || value.trim().isEmpty) ? 'Required' : null,
+                    ),
+                  ],
+                  if (_itemType == 'BANK_CARD' &&
+                      _collectionRules.requiresBankAccountNumber) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: bankAccountCtrl,
+                      enabled: !saving,
+                      maxLength: _collectionRules.bankAccountNumberMaxLength,
+                      decoration: InputDecoration(labelText: 'Bank Number *', counterText: '', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                      validator: (value) => (value == null || value.trim().isEmpty) ? 'Required' : null,
+                    ),
+                  ],
+                  if (_itemType == 'DRIVING_LICENCE' &&
+                      _collectionRules.requiresDrivingCategories) ...[
+                    const SizedBox(height: 12),
+                    const Text('Driving Categories *', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: ['A', 'B', 'C', 'D', 'E', 'F'].map((value) {
+                        return FilterChip(
+                          selected: drivingCategories.contains(value),
+                          label: Text(value),
+                          onSelected: saving
+                              ? null
+                              : (selected) {
+                                  set(() {
+                                    if (selected) {
+                                      drivingCategories.add(value);
+                                    } else {
+                                      drivingCategories.remove(value);
+                                    }
+                                  });
+                                },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  if (_itemType == 'STUDENT_CARD') ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: institutionCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(labelText: 'Institution Name (optional)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: saving ? null : () async {
+              if (!formKey.currentState!.validate()) return;
+              final extraValidation = _validateRegistryEntryExtras(
+                rules: _collectionRules,
+                expiryCtrl: expiryCtrl,
+                bankAccountCtrl: bankAccountCtrl,
+                drivingCategories: drivingCategories,
+              );
+              if (extraValidation != null) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text(extraValidation)),
+                  );
+                }
+                return;
+              }
+              set(() => saving = true);
+              try {
+                await api.post('/admin/registry', data: {
+                  'collection_id': _collectionId,
+                  'document_type': _itemType,
+                  'document_number': docNumCtrl.text.trim(),
+                  'full_name': nameCtrl.text.trim(),
+                  'phone': phoneCtrl.text.trim(),
+                  if (emailCtrl.text.trim().isNotEmpty) 'email': emailCtrl.text.trim(),
+                  'document_details': _buildEntryDetailsPayload(
+                    expiryCtrl: expiryCtrl,
+                    bankAccountCtrl: bankAccountCtrl,
+                    institutionCtrl: institutionCtrl,
+                    drivingCategories: drivingCategories,
+                  ),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } on DioException catch (e) {
+                final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg.toString())));
+                set(() => saving = false);
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Add'),
+          ),
+        ],
+      )),
     );
-    final fullNameCtrl = TextEditingController(text: '${row['full_name'] ?? ''}');
+
+    if (created == true) _load();
+  }
+
+  Future<void> _editEntry(Map<String, dynamic> row) async {
+    final api = context.read<AuthController>().apiService.client;
+    final formKey = GlobalKey<FormState>();
+    final docNumCtrl = TextEditingController(text: '${row['document_number'] ?? ''}');
+    final nameCtrl = TextEditingController(text: '${row['full_name'] ?? ''}');
     final phoneCtrl = TextEditingController(text: '${row['phone'] ?? ''}');
     final emailCtrl = TextEditingController(text: '${row['email'] ?? ''}');
-    var documentType = '${row['document_type'] ?? 'NATIONAL_ID'}';
-    var saving = false;
+    final entryDetails = _entryDetailsMap(row['document_details']);
+    final expiryCtrl = TextEditingController(text: '${entryDetails['expiry_date'] ?? ''}');
+    final bankAccountCtrl = TextEditingController(text: '${entryDetails['bank_account_number'] ?? ''}');
+    final institutionCtrl = TextEditingController(text: '${entryDetails['institution_name'] ?? ''}');
+    final drivingCategories = <String>{
+      ...((entryDetails['categories'] as List?) ?? const []).map((value) => '$value'.toUpperCase()),
+    };
+    bool saving = false;
 
     final updated = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setModalState) => AlertDialog(
-            title: const Text('Edit Registry Entry'),
-            content: SizedBox(
-              width: 520,
-              child: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: documentType,
-                        decoration: InputDecoration(
-                          labelText: 'Document Type',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'NATIONAL_ID',
-                            child: Text('NATIONAL_ID'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'PASSPORT',
-                            child: Text('PASSPORT'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'DRIVING_LICENCE',
-                            child: Text('DRIVING_LICENCE'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'BANK_CARD',
-                            child: Text('BANK_CARD'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'STUDENT_CARD',
-                            child: Text('STUDENT_CARD'),
-                          ),
-                        ],
-                        onChanged: saving
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  setModalState(() => documentType = value);
-                                }
-                              },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: documentNumberCtrl,
-                        enabled: !saving,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        decoration: InputDecoration(
-                          labelText: 'Document Number',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          isDense: true,
-                        ),
-                        validator: (value) =>
-                            validateSensitiveDocumentNumberForUi(
-                              documentType,
-                              value,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: fullNameCtrl,
-                        enabled: !saving,
-                        decoration: InputDecoration(
-                          labelText: 'Full Name',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          isDense: true,
-                        ),
-                        validator: (value) => (value == null || value.trim().isEmpty)
-                            ? 'Full name is required'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: phoneCtrl,
-                        enabled: !saving,
-                        decoration: InputDecoration(
-                          labelText: 'Phone',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          isDense: true,
-                        ),
-                        validator: (value) => (value == null || value.trim().isEmpty)
-                            ? 'Phone is required'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: emailCtrl,
-                        enabled: !saving,
-                        decoration: InputDecoration(
-                          labelText: 'Email',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          isDense: true,
-                        ),
-                      ),
-                    ],
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+        title: Text('Edit Entry in "${widget.collection['name']}"'),
+        content: SizedBox(
+          width: 480,
+          child: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: AppColors.lightBlueFill, borderRadius: BorderRadius.circular(8)),
+                    child: Text('Type: $_itemType', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary)),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Builder(builder: (bCtx) {
+                    final rules = _collectionRules;
+                    return TextFormField(
+                      controller: docNumCtrl,
+                      enabled: !saving,
+                      keyboardType: rules.documentKeyboardType,
+                      inputFormatters: rules.documentInputFormatters,
+                      maxLength: rules.documentNumberMaxLength,
+                      decoration: InputDecoration(
+                        labelText: 'Document Number *',
+                        hintText: rules.documentHint,
+                        counterText: '',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        isDense: true,
+                      ),
+                      validator: rules.validateDocumentNumber,
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: nameCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Full Name *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: phoneCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Phone *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: emailCtrl,
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                  ),
+                  if (_itemType == 'PASSPORT' &&
+                      _collectionRules.requiresPassportExpiry) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: expiryCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(labelText: 'Passport Expiry Date *', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                      validator: (value) => (value == null || value.trim().isEmpty) ? 'Required' : null,
+                    ),
+                  ],
+                  if (_itemType == 'BANK_CARD' &&
+                      _collectionRules.requiresBankAccountNumber) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: bankAccountCtrl,
+                      enabled: !saving,
+                      maxLength: _collectionRules.bankAccountNumberMaxLength,
+                      decoration: InputDecoration(labelText: 'Bank Number *', counterText: '', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                      validator: (value) => (value == null || value.trim().isEmpty) ? 'Required' : null,
+                    ),
+                  ],
+                  if (_itemType == 'DRIVING_LICENCE' &&
+                      _collectionRules.requiresDrivingCategories) ...[
+                    const SizedBox(height: 12),
+                    const Text('Driving Categories *', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: ['A', 'B', 'C', 'D', 'E', 'F'].map((value) {
+                        return FilterChip(
+                          selected: drivingCategories.contains(value),
+                          label: Text(value),
+                          onSelected: saving
+                              ? null
+                              : (selected) {
+                                  set(() {
+                                    if (selected) {
+                                      drivingCategories.add(value);
+                                    } else {
+                                      drivingCategories.remove(value);
+                                    }
+                                  });
+                                },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  if (_itemType == 'STUDENT_CARD') ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: institutionCtrl,
+                      enabled: !saving,
+                      decoration: InputDecoration(labelText: 'Institution Name (optional)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), isDense: true),
+                    ),
+                  ],
+                ],
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: saving
-                    ? null
-                    : () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        if (!formKey.currentState!.validate()) {
-                          return;
-                        }
-                        setModalState(() => saving = true);
-                        try {
-                          await api.patch(
-                            '/admin/registry/${row['id']}',
-                            data: {
-                              'document_number': documentNumberCtrl.text.trim(),
-                              'document_type': documentType,
-                              'full_name': fullNameCtrl.text.trim(),
-                              'phone': phoneCtrl.text.trim(),
-                              'email': emailCtrl.text.trim().isEmpty
-                                  ? null
-                                  : emailCtrl.text.trim(),
-                            },
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext, true);
-                          }
-                        } on DioException catch (e) {
-                          final msg = (e.response?.data is Map)
-                              ? (e.response!.data['message'] ?? 'Update failed')
-                              : 'Update failed';
-                          if (dialogContext.mounted) {
-                            ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              SnackBar(content: Text(msg.toString())),
-                            );
-                          }
-                          setModalState(() => saving = false);
-                        }
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                ),
-                child: saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save Changes'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
-    await Future<void>.delayed(kThemeAnimationDuration);
-    documentNumberCtrl.dispose();
-    fullNameCtrl.dispose();
-    phoneCtrl.dispose();
-    emailCtrl.dispose();
-
-    if (updated == true) {
-      await _load();
-      if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Registry entry updated.')),
-      );
-    }
-  }
-
-  Future<void> _showRegistryDetails(Map<String, dynamic> row) async {
-    final role = context.read<AuthController>().role;
-    final canEdit = role == 'ADMIN';
-    final canDelete = role == 'ADMIN';
-    final action = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('${row['full_name'] ?? 'Registry Entry'}'),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _statTile('Document Type', '${row['document_type'] ?? '-'}'),
-              _statTile('Document Number', '${row['document_number'] ?? '-'}'),
-              _statTile('Phone', '${row['phone'] ?? '-'}'),
-              _statTile('Email', '${row['email'] ?? '-'}'),
-              _statTile('Source', '${row['source'] ?? '-'}'),
-              _statTile('Registered By', '${row['registered_by'] ?? '-'}'),
-            ],
           ),
         ),
         actions: [
-          if (canEdit)
-            ElevatedButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, 'edit'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(Icons.edit_outlined, size: 16),
-              label: const Text('Edit'),
-            ),
-          if (canDelete)
-            TextButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, 'delete'),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              icon: const Icon(Icons.delete_forever, size: 16),
-              label: const Text('Delete'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, 'close'),
-            child: const Text('Close'),
+          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: saving ? null : () async {
+              if (!formKey.currentState!.validate()) return;
+              final extraValidation = _validateRegistryEntryExtras(
+                rules: _collectionRules,
+                expiryCtrl: expiryCtrl,
+                bankAccountCtrl: bankAccountCtrl,
+                drivingCategories: drivingCategories,
+              );
+              if (extraValidation != null) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text(extraValidation)),
+                  );
+                }
+                return;
+              }
+              set(() => saving = true);
+              try {
+                await api.patch('/admin/registry/${row['id']}', data: {
+                  'document_type': _itemType,
+                  'document_number': docNumCtrl.text.trim(),
+                  'full_name': nameCtrl.text.trim(),
+                  'phone': phoneCtrl.text.trim(),
+                  'email': emailCtrl.text.trim(),
+                  'document_details': _buildEntryDetailsPayload(
+                    expiryCtrl: expiryCtrl,
+                    bankAccountCtrl: bankAccountCtrl,
+                    institutionCtrl: institutionCtrl,
+                    drivingCategories: drivingCategories,
+                  ),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              } on DioException catch (e) {
+                final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg.toString())));
+                set(() => saving = false);
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+            child: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Save'),
           ),
         ],
-      ),
+      )),
     );
 
-    if (action == 'edit') {
-      await _editRegistryEntry(row);
-      return;
-    }
-
-    if (action == 'delete') {
-      await _deleteRegistryEntry(row);
-    }
+    if (updated == true) _load();
   }
 
-  Future<void> _deleteRegistryEntry(Map<String, dynamic> row) async {
-    final api = context.read<AuthController>().apiService.client;
-    final messenger = ScaffoldMessenger.of(context);
+  Future<void> _deleteEntry(Map<String, dynamic> row) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Registry Entry'),
-        content: Text(
-          '${row['full_name'] ?? 'This person'} will be permanently removed from the registry.',
-        ),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Entry'),
+        content: Text('Remove ${row['full_name'] ?? 'this entry'} from the registry?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Delete Permanently'),
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
-
-    if (confirmed != true) {
-      return;
-    }
-
+    if (confirmed != true) return;
     try {
-      final res = await api.delete(
-        '/admin/registry/${row['id']}',
-      );
-      await _load();
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            '${res.data?['full_name'] ?? row['full_name'] ?? 'Registry entry'} deleted permanently.',
-          ),
-        ),
-      );
+      await context.read<AuthController>().apiService.client.delete('/admin/registry/${row['id']}');
+      _load();
     } on DioException catch (e) {
       if (!mounted) return;
-      final msg = (e.response?.data is Map)
-          ? (e.response!.data['message'] ?? 'Delete failed')
-          : 'Delete failed';
-      messenger.showSnackBar(
-        SnackBar(content: Text(msg.toString())),
-      );
+      final msg = (e.response?.data is Map) ? e.response!.data['message'] ?? 'Failed' : 'Failed';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg.toString())));
     }
+  }
+
+  Future<void> _showEntryDetails(Map<String, dynamic> row) async {
+    final entryDetails = _entryDetailsMap(row['document_details']);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${row['full_name'] ?? 'Registry Entry'}'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _detailRow('Collection', '${widget.collection['name'] ?? '-'}'),
+                _detailRow('Document Type', _itemType),
+                _detailRow('Document Number', '${row['document_number'] ?? '-'}'),
+                _detailRow('Phone', '${row['phone'] ?? '-'}'),
+                _detailRow('Email', '${row['email'] ?? '-'}'),
+                if (_itemType == 'PASSPORT' &&
+                    entryDetails['expiry_date'] != null)
+                  _detailRow(
+                    'Passport Expiry',
+                    '${entryDetails['expiry_date']}',
+                  ),
+                if (_itemType == 'BANK_CARD' &&
+                    entryDetails['bank_account_number'] != null)
+                  _detailRow(
+                    'Bank Number',
+                    '${entryDetails['bank_account_number']}',
+                  ),
+                if (_itemType == 'DRIVING_LICENCE' &&
+                    (entryDetails['categories'] as List?)?.isNotEmpty == true)
+                  _detailRow(
+                    'Categories',
+                    (entryDetails['categories'] as List).join(', '),
+                  ),
+                if (_itemType == 'STUDENT_CARD' &&
+                    entryDetails['institution_name'] != null)
+                  _detailRow(
+                    'Institution',
+                    '${entryDetails['institution_name']}',
+                  ),
+                _detailRow('Source', '${row['source'] ?? '-'}'),
+                _detailRow('Created At', _formatAdminDateTimeValue(row['created_at'])),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _editEntry(row);
+            },
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('Edit'),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = _adminUseCompactScroll(constraints);
-        final tableHeight = compact
-            ? 320.0
-            : _adminViewportTableHeight(constraints, reservedHeight: 190);
-        final tableBody = _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _errorMessage != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = _adminUseCompactScroll(constraints);
+      final tableHeight = compact ? 320.0 : _adminViewportTableHeight(constraints, reservedHeight: 200);
+
+      final tableBody = _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
+          : PortalDataTable(
+              minWidth: 860,
+              columns: const [
+                PortalTableColumn(label: 'Full Name'),
+                PortalTableColumn(label: 'Document Number'),
+                PortalTableColumn(label: 'Phone'),
+                PortalTableColumn(label: 'Email'),
+                PortalTableColumn(label: 'Source'),
+                PortalTableColumn(label: ''),
+              ],
+              rows: _rows.map((r) => PortalTableRow(
+                onTap: () => _showEntryDetails(r),
+                cells: [
+                  Text('${r['full_name'] ?? '-'}'),
+                  Text('${r['document_number'] ?? '-'}'),
+                  Text('${r['phone'] ?? '-'}'),
+                  Text('${r['email'] ?? '-'}'),
+                  Text('${r['source'] ?? '-'}'),
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline, color: Colors.red, size: 28),
-                      const SizedBox(height: 10),
-                      Text(
-                        _errorMessage!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey[800]),
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.primary),
+                        tooltip: 'Edit entry',
+                        onPressed: () => _editEntry(r),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                        tooltip: 'Delete entry',
+                        onPressed: () => _deleteEntry(r),
                       ),
                     ],
                   ),
-                ),
-              )
-            : PortalDataTable(
-                minWidth: 980,
-                columns: const [
-                  PortalTableColumn(label: 'Full Name'),
-                  PortalTableColumn(label: 'Type'),
-                  PortalTableColumn(label: 'Document Number'),
-                  PortalTableColumn(label: 'Phone'),
-                  PortalTableColumn(label: 'Email'),
-                  PortalTableColumn(label: 'Source'),
                 ],
-                rows: _rows.map((r) {
-                  return PortalTableRow(
-                    onTap: () => _showRegistryDetails(r),
-                    cells: [
-                      Text('${r['full_name'] ?? '-'}'),
-                      Text('${r['document_type'] ?? '-'}'),
-                      Text('${r['document_number'] ?? '-'}'),
-                      Text('${r['phone'] ?? '-'}'),
-                      Text('${r['email'] ?? '-'}'),
-                      Text('${r['source'] ?? '-'}'),
-                    ],
-                  );
-                }).toList(),
-                emptyLabel: 'No registry entries found.',
-              );
-        final header = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                SizedBox(
-                  width: 280,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Search by name, number, phone or email',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      isDense: true,
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchCtrl.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                _load();
-                              },
-                              icon: const Icon(Icons.close, size: 18),
-                            ),
-                    ),
-                    onSubmitted: (_) => _load(),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: _documentType ?? '',
-                    decoration: InputDecoration(
-                      labelText: 'Document Type',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      isDense: true,
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('All document types'),
-                      ),
-                      ...const [
-                        'NATIONAL_ID',
-                        'PASSPORT',
-                        'DRIVING_LICENCE',
-                        'BANK_CARD',
-                        'STUDENT_CARD',
-                      ].map(
-                        (entry) => DropdownMenuItem(
-                          value: entry,
-                          child: Text(entry, overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      setState(
-                        () => _documentType =
-                            (value == null || value.isEmpty) ? null : value,
-                      );
-                      _load();
-                    },
-                  ),
-                ),
-                ElevatedButton.icon(
-                  onPressed: _load,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.search),
-                  label: const Text('Search'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-        );
-        return _adminCard(
-          title: 'Registry (${_rows.length})',
-          action: IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh, size: 18),
+              )).toList(),
+              emptyLabel: 'No entries in this collection.',
+            );
+
+      final header = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: widget.onBack,
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('All Collections'),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+              const SizedBox(width: 8),
+              Expanded(child: Text(widget.collection['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+            ],
           ),
-          child: compact
-              ? SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      header,
-                      SizedBox(
-                        height: tableHeight,
-                        child: tableBody,
-                      ),
-                    ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: 280,
+                child: TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Search entries',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 18),
                   ),
-                )
-              : Column(
+                  onSubmitted: (_) => _load(),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.search, size: 16),
+                label: const Text('Search'),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
+              ),
+              ElevatedButton.icon(
+                onPressed: _addEntry,
+                icon: const Icon(Icons.person_add, size: 16),
+                label: const Text('Add Entry'),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.success, foregroundColor: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('${_rows.length} entries · Type: $_itemType', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          const SizedBox(height: 4),
+          const Text('Hover a row and click it to view full entry details.', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+        ],
+      );
+
+      return _adminCard(
+        title: '${widget.collection['name']}',
+        action: IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 18)),
+        child: compact
+            ? SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, SizedBox(height: tableHeight, child: tableBody)]))
+            : Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     header,
-                    SizedBox(height: tableHeight, child: tableBody),
+                    const SizedBox(height: 8),
+                    Expanded(child: tableBody),
                   ],
                 ),
-        );
-      },
-    );
+              ),
+      );
+    });
   }
 }
 

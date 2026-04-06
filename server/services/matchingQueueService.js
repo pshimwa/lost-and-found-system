@@ -5,6 +5,7 @@ const { notifyCase, notifyLostCaseMatch } = require('./notificationService');
 const { getLostFoundNameReview } = require('../utils/lostFoundNameReview');
 const { isSensitiveItemType } = require('../utils/validators');
 const { supportsCaseFreeze } = require('../utils/freezeSupport');
+const { parseDocumentDetails } = require('../utils/documentDetails');
 
 const pendingFoundCaseIds = new Set();
 const pendingLostCaseIds = new Set();
@@ -346,7 +347,10 @@ async function processFoundCase(foundCaseId) {
   }
 
   if (!foundCase.matched_person_id && isSensitiveItemType(foundCase.item_type) && foundCase.document_number) {
-    const person = await findRegistryMatch(foundCase.document_number, foundCase.item_type);
+    const person = await findRegistryMatch(foundCase.document_number, foundCase.item_type, {
+      collectionId: foundCase.collection_id,
+      documentDetails: parseDocumentDetails(foundCase.document_details)
+    });
     if (person) {
       await db('found_cases')
         .where({ id: foundCase.id })
@@ -359,7 +363,11 @@ async function processFoundCase(foundCaseId) {
       await logAudit({
         caseId: foundCase.id,
         action: 'REGISTRY_MATCH',
-        details: { registry_id: person.id, source: 'queue' }
+        details: {
+          registry_id: person.id,
+          registry_collection_id: person.collection_id,
+          source: 'queue'
+        }
       });
 
       foundCase = await db('found_cases').where({ id: foundCase.id }).first();

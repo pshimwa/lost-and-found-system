@@ -15,6 +15,7 @@ const {
   validateRequiredSensitiveClaimFields
 } = require('../utils/documentDetails');
 const { supportsCaseFreeze } = require('../utils/freezeSupport');
+const { findRegistryMatch } = require('../services/matchingService');
 
 function normalizeClaimIdentity(name, phone) {
   return {
@@ -93,6 +94,19 @@ function toPublicCase(caseRow) {
     status: caseRow.status,
     pickup_point_name: caseRow.pickup_point_name,
     found_date: caseRow.found_date,
+    posted_by_client_id: caseRow.posted_by_client_id || null,
+    holder_location_text: sensitive ? null : (caseRow.holder_location_text || null),
+    collection_id: caseRow.collection_id || null,
+    collection_rules: caseRow.collection_id
+      ? {
+          document_number_max_length: caseRow.document_number_max_length,
+          document_number_charset: caseRow.document_number_charset,
+          requires_passport_expiry: Boolean(caseRow.requires_passport_expiry),
+          requires_driving_categories: Boolean(caseRow.requires_driving_categories),
+          requires_bank_account_number: Boolean(caseRow.requires_bank_account_number),
+          bank_account_number_max_length: caseRow.bank_account_number_max_length
+        }
+      : null,
     photo_path: caseRow.photo_path
       ? (sensitive ? `/public/cases/${caseRow.id}/photo` : caseRow.photo_path)
       : null
@@ -104,10 +118,20 @@ async function listRecentCases(req, res) {
     const limit = Math.min(Math.max(Number(req.query.limit || 12), 1), 50);
     const freezeSupported = await supportsCaseFreeze();
     const rows = await applyVisiblePublicCaseScope(
-      db('found_cases').select('*'),
+      db('found_cases as fc')
+        .leftJoin('registry_collections as rc', 'rc.id', 'fc.collection_id')
+        .select(
+          'fc.*',
+          'rc.document_number_max_length',
+          'rc.document_number_charset',
+          'rc.requires_passport_expiry',
+          'rc.requires_driving_categories',
+          'rc.requires_bank_account_number',
+          'rc.bank_account_number_max_length'
+        ),
       freezeSupported
     )
-      .orderBy('created_at', 'desc')
+      .orderBy('fc.created_at', 'desc')
       .limit(limit);
 
     return res.json(rows.map(toPublicCase));
@@ -116,6 +140,15 @@ async function listRecentCases(req, res) {
   }
 }
 
+// Province → districts mapping (mirrors rwanda_locations.dart)
+const kRwandaProvinces = {
+  KIGALI: ['Gasabo', 'Kicukiro', 'Nyarugenge'],
+  NORTHERN: ['Burera', 'Gakenke', 'Gicumbi', 'Musanze', 'Rulindo'],
+  SOUTHERN: ['Gisagara', 'Huye', 'Kamonyi', 'Muhanga', 'Nyamagabe', 'Nyanza', 'Nyaruguru', 'Ruhango'],
+  EASTERN: ['Bugesera', 'Gatsibo', 'Kayonza', 'Kirehe', 'Ngoma', 'Nyagatare', 'Rwamagana'],
+  WESTERN: ['Karongi', 'Ngororero', 'Nyabihu', 'Nyamasheke', 'Rubavu', 'Rusizi', 'Rutsiro']
+};
+
 async function searchCases(req, res) {
   try {
     const {
@@ -123,14 +156,14 @@ async function searchCases(req, res) {
       reference_code: referenceCode,
       q,
       category,
+      province,
       district,
-      sector,
       item_type: itemType,
       status
     } = req.query;
 
     const hasSearchTerm = Boolean(documentNumber || referenceCode || q);
-    const hasFilters = Boolean(category || district || sector || itemType || status);
+    const hasFilters = Boolean(category || province || district || itemType || status);
 
     if (!hasSearchTerm && !hasFilters) {
       return res.status(400).json({
@@ -140,43 +173,57 @@ async function searchCases(req, res) {
 
     const freezeSupported = await supportsCaseFreeze();
     const query = applyVisiblePublicCaseScope(
-      db('found_cases').select('*'),
+      db('found_cases as fc')
+        .leftJoin('registry_collections as rc', 'rc.id', 'fc.collection_id')
+        .select(
+          'fc.*',
+          'rc.document_number_max_length',
+          'rc.document_number_charset',
+          'rc.requires_passport_expiry',
+          'rc.requires_driving_categories',
+          'rc.requires_bank_account_number',
+          'rc.bank_account_number_max_length'
+        ),
       freezeSupported
     );
 
     if (category) {
       query.where('category', String(category).toUpperCase());
     }
+    if (province && !district) {
+      const provinceKey = String(province).toUpperCase();
+      const provinceDistricts = kRwandaProvinces[provinceKey];
+      if (provinceDistricts && provinceDistricts.length > 0) {
+        query.whereIn('district', provinceDistricts);
+      }
+    }
     if (district) {
       query.where('district', district);
     }
-    if (sector) {
-      query.where('sector', sector);
-    }
     if (itemType) {
-      query.where('item_type', String(itemType).toUpperCase());
+      query.where('fc.item_type', String(itemType).toUpperCase());
     }
     if (status) {
-      query.where('status', String(status).toUpperCase());
+      query.where('fc.status', String(status).toUpperCase());
     }
 
     if (hasSearchTerm) {
       query.andWhere((builder) => {
         if (documentNumber) {
-          builder.orWhere('document_number', documentNumber);
+          builder.orWhere('fc.document_number', documentNumber);
         }
         if (referenceCode) {
-          builder.orWhere('reference_code', referenceCode);
+          builder.orWhere('fc.reference_code', referenceCode);
         }
         if (q) {
           builder
-            .orWhere('title', 'like', `%${q}%`)
-            .orWhere('description', 'like', `%${q}%`);
+            .orWhere('fc.title', 'like', `%${q}%`)
+            .orWhere('fc.description', 'like', `%${q}%`);
         }
       });
     }
 
-    const rows = await query.orderBy('created_at', 'desc').limit(50);
+    const rows = await query.orderBy('fc.created_at', 'desc').limit(50);
     return res.json(rows.map(toPublicCase));
   } catch (error) {
     return res.status(500).json({ message: 'Search failed', error: error.message });
@@ -246,18 +293,24 @@ async function submitClaim(req, res) {
       : {};
     const normalizedItemType = String(caseRow.item_type || '').toUpperCase();
     const normalizedDocumentDetails = parseDocumentDetails(caseRow.document_details);
+    const collection = caseRow.collection_id
+      ? await db('registry_collections').where({ id: caseRow.collection_id }).first()
+      : null;
 
     let claimerPhone = cleanString(req.body.claimer_phone) || '';
     let otpResult = null;
     let immediateStatus = 'CLAIM_SUBMITTED';
     let immediateClaimStatus = 'PENDING';
+    let matchedRegistryPerson = null;
 
     if (!sensitive && !claimerPhone) {
       return res.status(400).json({ message: 'claimer_phone is required for general-item claims' });
     }
 
     if (sensitive) {
-      const missingProof = validateRequiredSensitiveClaimFields(normalizedItemType, proofAnswers);
+      const missingProof = validateRequiredSensitiveClaimFields(normalizedItemType, proofAnswers, {
+        collectionRules: collection
+      });
       if (missingProof.length > 0) {
         return res.status(400).json({
           message: 'Missing required verification fields',
@@ -265,14 +318,23 @@ async function submitClaim(req, res) {
         });
       }
 
-      if (!compareSensitiveClaim(caseRow, proofAnswers)) {
+      if (!compareSensitiveClaim(caseRow, proofAnswers, { collectionRules: collection })) {
         return res.status(400).json({
           message: 'The provided document details do not match this item.'
         });
       }
 
+      matchedRegistryPerson = await findRegistryMatch(
+        normalizeDocumentNumber(proofAnswers.document_number),
+        normalizedItemType,
+        {
+          collectionId: caseRow.collection_id || null,
+          documentDetails: proofAnswers
+        }
+      );
+
       if (requiresOtp) {
-        const registryPerson = await db('people_registry')
+        const registryPerson = matchedRegistryPerson || await db('people_registry')
           .where({
             document_number: normalizeDocumentNumber(proofAnswers.document_number),
             document_type: 'NATIONAL_ID'
@@ -319,10 +381,14 @@ async function submitClaim(req, res) {
     const hasCompetingClaim = totalActiveClaims > 1;
     const nextStatus = hasCompetingClaim ? 'ESCALATED' : immediateStatus;
 
-    await db('found_cases').where({ id: caseId }).update({
+    const foundCaseUpdates = {
       status: nextStatus,
       updated_at: new Date().toISOString()
-    });
+    };
+    if (matchedRegistryPerson && !caseRow.matched_person_id) {
+      foundCaseUpdates.matched_person_id = matchedRegistryPerson.id;
+    }
+    await db('found_cases').where({ id: caseId }).update(foundCaseUpdates);
 
     if (otpEligible && !hasCompetingClaim) {
       otpResult = await requestOtp({
@@ -341,6 +407,7 @@ async function submitClaim(req, res) {
         conflict_escalated: hasCompetingClaim,
         requires_otp: otpEligible,
         manual_office_verification_required: requiresOtp && !otpEligible,
+        matched_registry_person_id: matchedRegistryPerson?.id || null,
         item_type: normalizedItemType,
         document_details: normalizedDocumentDetails
       }),
