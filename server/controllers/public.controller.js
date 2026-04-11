@@ -286,6 +286,13 @@ async function submitClaim(req, res) {
     const sensitive =
       String(caseRow.category || '').toUpperCase() === 'SENSITIVE_DOCUMENT' ||
       isSensitiveItemType(caseRow.item_type);
+
+    if (!sensitive && caseRow.posted_by_client_id) {
+      return res.status(403).json({
+        message: 'This citizen-held item requires an account claim. Sign in first and submit your ownership details.'
+      });
+    }
+
     const requiresOtp = requiresPublicOtp(caseRow);
     let otpEligible = false;
     const proofAnswers = req.body.proof_answers && typeof req.body.proof_answers === 'object'

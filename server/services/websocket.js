@@ -1,6 +1,7 @@
 const { WebSocketServer } = require('ws');
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
+const { canClientAccessCaseChat } = require('./chatAccessService');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev_only_change_me';
 
@@ -80,6 +81,14 @@ function initWebSocket(server) {
       full_name: payload.full_name,
       phone: payload.phone
     };
+
+    if (user.role === 'CLIENT') {
+      const allowed = await canClientAccessCaseChat(caseId, user.id, caseRow);
+      if (!allowed) {
+        ws.close(4003, 'Not authorized for this item chat');
+        return;
+      }
+    }
 
     ws._user = user;
     ws._caseId = caseId;
@@ -170,39 +179,12 @@ function initWebSocket(server) {
           created_at: now
         };
 
-        // Citizen-held items should move into the claimant handover flow as
-        // soon as a non-poster client starts chatting about them.
-        let newStatus = null;
-        if (
-          senderType === 'CLIENT' &&
-          String(caseRow.category || '').toUpperCase() === 'GENERAL_ITEM' &&
-          ['UNMATCHED', 'MATCHED', 'NOTIFIED'].includes(
-            String(caseRow.status || '').toUpperCase()
-          ) &&
-          Number(caseRow.posted_by_client_id) !== Number(user.id)
-        ) {
-          await db('found_cases').where({ id: caseId }).update({
-            status: 'CLAIM_SUBMITTED',
-            updated_at: new Date().toISOString()
-          });
-          // Refresh caseRow status for subsequent messages in same connection
-          caseRow.status = 'CLAIM_SUBMITTED';
-          newStatus = 'CLAIM_SUBMITTED';
-        }
-
         const broadcast = { type: 'message', message: saved };
         // Send to sender too
         if (ws.readyState === 1) {
           ws.send(JSON.stringify(broadcast));
         }
         broadcastToRoom(caseId, broadcast, ws);
-
-        // Broadcast status change so all connected clients update their UI
-        if (newStatus) {
-          const statusEvent = { type: 'status_change', status: newStatus };
-          if (ws.readyState === 1) ws.send(JSON.stringify(statusEvent));
-          broadcastToRoom(caseId, statusEvent, ws);
-        }
       } catch (_) {}
     });
 

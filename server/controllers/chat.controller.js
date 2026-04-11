@@ -1,5 +1,6 @@
 const db = require('../config/database');
 const path = require('path');
+const { canClientAccessCaseChat } = require('../services/chatAccessService');
 
 function messageSenderNameSql() {
   return `
@@ -9,45 +10,6 @@ function messageSenderNameSql() {
       ELSE cm.sender_type
     END
   `;
-}
-
-function shouldPromoteCitizenChatStatus(row) {
-  const status = String(row?.status || '').toUpperCase();
-  if (!['UNMATCHED', 'MATCHED', 'NOTIFIED'].includes(status)) {
-    return false;
-  }
-  return Number(row?.is_my_item) === 1
-    ? Boolean(String(row?.counterpart_name || '').trim() || String(row?.counterpart_phone || '').trim())
-    : true;
-}
-
-async function syncCitizenChatClaimStatuses(rows) {
-  const idsToPromote = rows
-    .filter(shouldPromoteCitizenChatStatus)
-    .map((row) => Number(row.case_id))
-    .filter((id) => Number.isFinite(id));
-
-  if (!idsToPromote.length) {
-    return rows;
-  }
-
-  const now = new Date().toISOString();
-  await db('found_cases')
-    .whereIn('id', idsToPromote)
-    .update({
-      status: 'CLAIM_SUBMITTED',
-      updated_at: now
-    });
-
-  return rows.map((row) => {
-    if (idsToPromote.includes(Number(row.case_id))) {
-      return {
-        ...row,
-        status: 'CLAIM_SUBMITTED'
-      };
-    }
-    return row;
-  });
 }
 
 async function loadChatMessages(caseId) {
@@ -86,17 +48,11 @@ async function getChatMessages(req, res) {
       return res.status(404).json({ message: 'Case not found' });
     }
 
-    // Clients can only read chats for cases they are involved in
+    // Clients can only read chats they are authorized for.
     if (req.user.role === 'CLIENT') {
-      const isFinderOrClaimer = caseRow.posted_by_client_id === req.user.id;
-      if (!isFinderOrClaimer) {
-        // Check if they have started a chat on this case
-        const hasMsgs = await db('chat_messages')
-          .where({ case_id: caseId, sender_client_id: req.user.id })
-          .first();
-        if (!hasMsgs) {
-          return res.status(403).json({ message: 'Not authorized to view this chat' });
-        }
+      const allowed = await canClientAccessCaseChat(caseId, req.user.id, caseRow);
+      if (!allowed) {
+        return res.status(403).json({ message: 'Not authorized to view this chat' });
       }
     }
 
@@ -142,6 +98,8 @@ async function listMyChats(req, res) {
       .whereNull('fc.deleted_at')
       .select(
         'fc.id as case_id',
+        'fc.posted_by_client_id',
+        'fc.category',
         'fc.reference_code',
         'fc.title',
         'fc.status',
@@ -217,8 +175,19 @@ async function listMyChats(req, res) {
       .groupBy('fc.id')
       .orderBy('last_message_at', 'desc');
 
-    const syncedRows = await syncCitizenChatClaimStatuses(rows);
-    return res.json(syncedRows);
+    const allowedRows = [];
+    for (const row of rows) {
+      if (Number(row.is_my_item) === 1) {
+        allowedRows.push(row);
+        continue;
+      }
+      const allowed = await canClientAccessCaseChat(row.case_id, clientIdNum, row);
+      if (allowed) {
+        allowedRows.push(row);
+      }
+    }
+
+    return res.json(allowedRows);
   } catch (error) {
     return res.status(500).json({ message: 'Failed to load chats', error: error.message });
   }

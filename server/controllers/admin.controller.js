@@ -3,6 +3,7 @@ const db = require('../config/database');
 const { extractInsertId } = require('../utils/insertId');
 const { requireFields, sanitizePagination, isSensitiveItemType } = require('../utils/validators');
 const { decryptPayload } = require('../services/deletedCaseBackupService');
+const { sendSms } = require('../services/twilioService');
 
 const FOUND_CASE_FIELDS = [
   'reference_code',
@@ -99,6 +100,18 @@ function parseBooleanInput(value, fallback = false) {
     return false;
   }
   return fallback;
+}
+
+function parseJsonObject(value) {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
 }
 
 async function listUsers(req, res) {
@@ -286,6 +299,593 @@ async function deactivateUser(req, res) {
     return res.json({ message: 'User deleted', user_id: userId });
   } catch (error) {
     return res.status(500).json({ message: 'Failed to delete user', error: error.message });
+  }
+}
+
+async function listClientUsers(req, res) {
+  try {
+    const hasIsSuspended = await db.schema.hasColumn('client_users', 'is_suspended');
+    const hasSuspendedAt = await db.schema.hasColumn('client_users', 'suspended_at');
+    const hasSuspendedReason = await db.schema.hasColumn('client_users', 'suspended_reason');
+    const hasSuspendedBy = await db.schema.hasColumn('client_users', 'suspended_by');
+    const pagination = sanitizePagination(req.query);
+    const query = db('client_users')
+      .select(
+        'id',
+        'full_name',
+        'phone',
+        'email',
+        ...(hasIsSuspended ? ['is_suspended'] : [db.raw('0 as is_suspended')]),
+        ...(hasSuspendedAt ? ['suspended_at'] : [db.raw('NULL as suspended_at')]),
+        ...(hasSuspendedReason ? ['suspended_reason'] : [db.raw('NULL as suspended_reason')]),
+        ...(hasSuspendedBy ? ['suspended_by'] : [db.raw('NULL as suspended_by')]),
+        'created_at'
+      );
+
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      query.where((builder) => {
+        builder
+          .where('full_name', 'like', `%${q}%`)
+          .orWhere('phone', 'like', `%${q}%`)
+          .orWhere('email', 'like', `%${q}%`);
+      });
+    }
+
+    if (hasIsSuspended && req.query.suspended !== undefined) {
+      query.where('is_suspended', parseBooleanInput(req.query.suspended, false));
+    }
+
+    const countQuery = query.clone().clearSelect().count({ count: '*' }).first();
+    const rowsQuery = query
+      .clone()
+      .orderBy('created_at', 'desc')
+      .limit(pagination.pageSize)
+      .offset(pagination.offset);
+
+    const [countRow, rows] = await Promise.all([countQuery, rowsQuery]);
+
+    return res.json({
+      data: rows,
+      meta: {
+        page: pagination.page,
+        pageSize: pagination.pageSize,
+        total: Number(countRow.count || 0)
+      }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to list citizen accounts', error: error.message });
+  }
+}
+
+async function setClientUserSuspension(req, res) {
+  try {
+    const hasIsSuspended = await db.schema.hasColumn('client_users', 'is_suspended');
+    const hasSuspendedAt = await db.schema.hasColumn('client_users', 'suspended_at');
+    const hasSuspendedReason = await db.schema.hasColumn('client_users', 'suspended_reason');
+    const hasSuspendedBy = await db.schema.hasColumn('client_users', 'suspended_by');
+    if (!hasIsSuspended || !hasSuspendedAt || !hasSuspendedBy || !hasSuspendedReason) {
+      return res.status(400).json({
+        message: 'Citizen suspension fields are missing. Run database migrations first.'
+      });
+    }
+
+    const clientId = Number(req.params.id);
+    const existing = await db('client_users').where({ id: clientId }).first();
+    if (!existing) {
+      return res.status(404).json({ message: 'Citizen account not found' });
+    }
+
+    const suspend = parseBooleanInput(req.body?.suspended, false);
+    const now = new Date().toISOString();
+    const payload = {
+      is_suspended: suspend,
+      suspended_at: suspend ? now : null,
+      suspended_by: suspend ? req.user.id : null,
+      suspended_reason: suspend ? String(req.body?.reason || '').trim() || null : null,
+      updated_at: now
+    };
+
+    await db('client_users').where({ id: clientId }).update(payload);
+
+    if (req.audit) {
+      await req.audit({
+        action: suspend ? 'CITIZEN_ACCOUNT_SUSPENDED' : 'CITIZEN_ACCOUNT_UNSUSPENDED',
+        details: {
+          client_user_id: clientId,
+          reason: payload.suspended_reason || null
+        }
+      });
+    }
+
+    const updated = await db('client_users')
+      .where({ id: clientId })
+      .select(
+        'id',
+        'full_name',
+        'phone',
+        'email',
+        'is_suspended',
+        'suspended_at',
+        'suspended_reason',
+        'suspended_by',
+        'created_at'
+      )
+      .first();
+
+    return res.json(updated);
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to update citizen suspension', error: error.message });
+  }
+}
+
+async function deleteClientUser(req, res) {
+  try {
+    const clientId = Number(req.params.id);
+    const existing = await db('client_users').where({ id: clientId }).first();
+    if (!existing) {
+      return res.status(404).json({ message: 'Citizen account not found' });
+    }
+
+    await db('client_users').where({ id: clientId }).del();
+
+    if (req.audit) {
+      await req.audit({
+        action: 'CITIZEN_ACCOUNT_DELETED',
+        details: {
+          client_user_id: clientId,
+          phone: existing.phone,
+          email: existing.email
+        }
+      });
+    }
+
+    return res.json({ message: 'Citizen account deleted', client_user_id: clientId });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to delete citizen account', error: error.message });
+  }
+}
+
+async function getClientUserDetails(req, res) {
+  try {
+    const clientId = Number(req.params.id);
+    if (!Number.isFinite(clientId)) {
+      return res.status(400).json({ message: 'Invalid citizen id' });
+    }
+
+    const hasIsSuspended = await db.schema.hasColumn('client_users', 'is_suspended');
+    const hasSuspendedAt = await db.schema.hasColumn('client_users', 'suspended_at');
+    const hasSuspendedReason = await db.schema.hasColumn('client_users', 'suspended_reason');
+    const hasSuspendedBy = await db.schema.hasColumn('client_users', 'suspended_by');
+    const hasClaimClaimerClientId = await db.schema.hasColumn('claims', 'claimer_client_id');
+    const hasChatMessages = await db.schema.hasTable('chat_messages');
+    const hasClientNotifications = await db.schema.hasTable('client_notifications');
+
+    const client = await db('client_users')
+      .where({ id: clientId })
+      .select(
+        'id',
+        'full_name',
+        'phone',
+        'email',
+        ...(hasIsSuspended ? ['is_suspended'] : [db.raw('0 as is_suspended')]),
+        ...(hasSuspendedAt ? ['suspended_at'] : [db.raw('NULL as suspended_at')]),
+        ...(hasSuspendedReason ? ['suspended_reason'] : [db.raw('NULL as suspended_reason')]),
+        ...(hasSuspendedBy ? ['suspended_by'] : [db.raw('NULL as suspended_by')]),
+        'created_at'
+      )
+      .first();
+
+    if (!client) {
+      return res.status(404).json({ message: 'Citizen account not found' });
+    }
+
+    const latestLocationLabelSub = hasChatMessages
+      ? db.raw(`
+      (
+        SELECT cm.location_label
+        FROM chat_messages cm
+        WHERE cm.case_id = fc.id
+          AND (
+            (cm.location_label IS NOT NULL AND cm.location_label != '')
+            OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+          )
+        ORDER BY cm.created_at DESC
+        LIMIT 1
+      ) as latest_meeting_label
+    `)
+      : db.raw('NULL as latest_meeting_label');
+    const latestLocationLatSub = hasChatMessages
+      ? db.raw(`
+      (
+        SELECT cm.location_lat
+        FROM chat_messages cm
+        WHERE cm.case_id = fc.id
+          AND (
+            (cm.location_label IS NOT NULL AND cm.location_label != '')
+            OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+          )
+        ORDER BY cm.created_at DESC
+        LIMIT 1
+      ) as latest_meeting_lat
+    `)
+      : db.raw('NULL as latest_meeting_lat');
+    const latestLocationLngSub = hasChatMessages
+      ? db.raw(`
+      (
+        SELECT cm.location_lng
+        FROM chat_messages cm
+        WHERE cm.case_id = fc.id
+          AND (
+            (cm.location_label IS NOT NULL AND cm.location_label != '')
+            OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+          )
+        ORDER BY cm.created_at DESC
+        LIMIT 1
+      ) as latest_meeting_lng
+    `)
+      : db.raw('NULL as latest_meeting_lng');
+    const latestLocationAtSub = hasChatMessages
+      ? db.raw(`
+      (
+        SELECT cm.created_at
+        FROM chat_messages cm
+        WHERE cm.case_id = fc.id
+          AND (
+            (cm.location_label IS NOT NULL AND cm.location_label != '')
+            OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+          )
+        ORDER BY cm.created_at DESC
+        LIMIT 1
+      ) as latest_meeting_at
+    `)
+      : db.raw('NULL as latest_meeting_at');
+
+    const postedItems = await db('found_cases as fc')
+      .where('fc.posted_by_client_id', clientId)
+      .whereNull('fc.deleted_at')
+      .select(
+        'fc.id',
+        'fc.reference_code',
+        'fc.title',
+        'fc.item_type',
+        'fc.status',
+        'fc.district',
+        'fc.sector',
+        'fc.holder_location_text',
+        'fc.created_at',
+        ...(hasClaimClaimerClientId
+          ? [db.raw(`
+          (
+            SELECT cu.full_name
+            FROM claims cl
+            JOIN client_users cu ON cu.id = cl.claimer_client_id
+            WHERE cl.case_id = fc.id
+              AND cl.status = 'APPROVED'
+              AND cl.claimer_client_id IS NOT NULL
+            ORDER BY cl.updated_at DESC
+            LIMIT 1
+          ) as approved_claimer_name
+        `)]
+          : [db.raw('NULL as approved_claimer_name')]),
+        ...(hasClaimClaimerClientId
+          ? [db.raw(`
+          (
+            SELECT cu.phone
+            FROM claims cl
+            JOIN client_users cu ON cu.id = cl.claimer_client_id
+            WHERE cl.case_id = fc.id
+              AND cl.status = 'APPROVED'
+              AND cl.claimer_client_id IS NOT NULL
+            ORDER BY cl.updated_at DESC
+            LIMIT 1
+          ) as approved_claimer_phone
+        `)]
+          : [db.raw('NULL as approved_claimer_phone')]),
+        latestLocationLabelSub,
+        latestLocationLatSub,
+        latestLocationLngSub,
+        latestLocationAtSub
+      )
+      .orderBy('fc.created_at', 'desc')
+      .limit(200);
+
+    let claimedRows = [];
+    if (hasClaimClaimerClientId) {
+      claimedRows = await db('claims as cl')
+        .join('found_cases as fc', 'fc.id', 'cl.case_id')
+        .leftJoin('client_users as host', 'host.id', 'fc.posted_by_client_id')
+        .where('cl.claimer_client_id', clientId)
+        .whereNull('fc.deleted_at')
+        .select(
+          'cl.id as claim_id',
+          'cl.status as claim_status',
+          'cl.created_at as claim_created_at',
+          'cl.updated_at as claim_updated_at',
+          'cl.proof_answers',
+          'fc.id as case_id',
+          'fc.reference_code',
+          'fc.title',
+          'fc.item_type',
+          'fc.status as case_status',
+          'fc.district',
+          'fc.sector',
+          'fc.holder_location_text',
+          'host.id as hosted_by_client_id',
+          'host.full_name as hosted_by_name',
+          'host.phone as hosted_by_phone',
+          ...(hasChatMessages
+            ? [db.raw(`
+          (
+            SELECT cm.location_label
+            FROM chat_messages cm
+            WHERE cm.case_id = fc.id
+              AND (
+                (cm.location_label IS NOT NULL AND cm.location_label != '')
+                OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+              )
+            ORDER BY cm.created_at DESC
+            LIMIT 1
+          ) as latest_meeting_label
+        `)]
+            : [db.raw('NULL as latest_meeting_label')]),
+          ...(hasChatMessages
+            ? [db.raw(`
+          (
+            SELECT cm.location_lat
+            FROM chat_messages cm
+            WHERE cm.case_id = fc.id
+              AND (
+                (cm.location_label IS NOT NULL AND cm.location_label != '')
+                OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+              )
+            ORDER BY cm.created_at DESC
+            LIMIT 1
+          ) as latest_meeting_lat
+        `)]
+            : [db.raw('NULL as latest_meeting_lat')]),
+          ...(hasChatMessages
+            ? [db.raw(`
+          (
+            SELECT cm.location_lng
+            FROM chat_messages cm
+            WHERE cm.case_id = fc.id
+              AND (
+                (cm.location_label IS NOT NULL AND cm.location_label != '')
+                OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+              )
+            ORDER BY cm.created_at DESC
+            LIMIT 1
+          ) as latest_meeting_lng
+        `)]
+            : [db.raw('NULL as latest_meeting_lng')]),
+          ...(hasChatMessages
+            ? [db.raw(`
+          (
+            SELECT cm.created_at
+            FROM chat_messages cm
+            WHERE cm.case_id = fc.id
+              AND (
+                (cm.location_label IS NOT NULL AND cm.location_label != '')
+                OR (cm.location_lat IS NOT NULL AND cm.location_lng IS NOT NULL)
+              )
+            ORDER BY cm.created_at DESC
+            LIMIT 1
+          ) as latest_meeting_at
+        `)]
+            : [db.raw('NULL as latest_meeting_at')])
+        )
+        .orderBy('cl.created_at', 'desc')
+        .limit(200);
+    }
+
+    let notifications = [];
+    if (hasClientNotifications) {
+      notifications = await db('client_notifications as n')
+        .leftJoin('users as u', 'u.id', 'n.sent_by_user_id')
+        .where('n.recipient_client_id', clientId)
+        .select(
+          'n.id',
+          'n.title',
+          'n.message',
+          'n.sent_via_sms',
+          'n.sms_status',
+          'n.is_read',
+          'n.read_at',
+          'n.created_at',
+          'u.full_name as sent_by_name'
+        )
+        .orderBy('n.created_at', 'desc')
+        .limit(100);
+    }
+
+    return res.json({
+      client,
+      posted_items: postedItems,
+      claimed_items: claimedRows.map((row) => ({
+        ...row,
+        proof_answers: parseJsonObject(row.proof_answers)
+      })),
+      notifications
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to load citizen details', error: error.message });
+  }
+}
+
+async function sendClientNotification(req, res) {
+  try {
+    const required = requireFields(req.body, ['message']);
+    if (!required.ok) {
+      return res.status(400).json({ message: 'Missing required fields', missing: required.missing });
+    }
+
+    const message = String(req.body.message || '').trim();
+    const title = String(req.body.title || '').trim() || 'Admin Notice';
+    const toAll = parseBooleanInput(req.body.to_all, false);
+    const sendSmsFlag = parseBooleanInput(req.body.send_sms, false);
+    const recipientId = req.body.recipient_client_id
+      ? Number(req.body.recipient_client_id)
+      : null;
+
+    if (!message) {
+      return res.status(400).json({ message: 'Notification message cannot be empty' });
+    }
+    if (!toAll && !recipientId) {
+      return res.status(400).json({
+        message: 'Provide recipient_client_id or set to_all=true'
+      });
+    }
+
+    let recipients = [];
+    if (toAll) {
+      recipients = await db('client_users').select('id', 'phone');
+    } else {
+      const recipient = await db('client_users')
+        .where({ id: recipientId })
+        .select('id', 'phone')
+        .first();
+      if (!recipient) {
+        return res.status(404).json({ message: 'Recipient citizen account not found' });
+      }
+      recipients = [recipient];
+    }
+
+    if (!recipients.length) {
+      return res.status(400).json({ message: 'No citizen recipients found' });
+    }
+
+    const now = new Date().toISOString();
+    const rows = [];
+    const smsResults = [];
+
+    for (const recipient of recipients) {
+      let smsSid = null;
+      let smsStatus = null;
+      let sentViaSms = false;
+
+      if (sendSmsFlag && String(recipient.phone || '').trim()) {
+        try {
+          const smsBody = `${title}: ${message}`;
+          const sms = await sendSms({
+            to: recipient.phone,
+            body: smsBody
+          });
+          sentViaSms = Boolean(sms.sent);
+          smsSid = sms.sid || null;
+          smsStatus = sms.sent ? 'SENT' : 'FAILED';
+          smsResults.push({
+            recipient_client_id: recipient.id,
+            sent: Boolean(sms.sent),
+            mock: Boolean(sms.mock),
+            status: smsStatus
+          });
+        } catch (_) {
+          sentViaSms = false;
+          smsStatus = 'FAILED';
+          smsResults.push({
+            recipient_client_id: recipient.id,
+            sent: false,
+            mock: false,
+            status: 'FAILED'
+          });
+        }
+      }
+
+      rows.push({
+        recipient_client_id: recipient.id,
+        sent_by_user_id: req.user.id,
+        title,
+        message,
+        sent_via_sms: sentViaSms,
+        sms_sid: smsSid,
+        sms_status: smsStatus,
+        is_read: false,
+        read_at: null,
+        created_at: now,
+        updated_at: now
+      });
+    }
+
+    await db('client_notifications').insert(rows);
+
+    if (req.audit) {
+      await req.audit({
+        action: 'CLIENT_NOTIFICATION_SENT',
+        details: {
+          title,
+          to_all: toAll,
+          recipient_count: recipients.length,
+          send_sms: sendSmsFlag
+        }
+      });
+    }
+
+    return res.json({
+      sent: true,
+      recipient_count: recipients.length,
+      send_sms: sendSmsFlag,
+      sms_results: smsResults
+    });
+  } catch (error) {
+    if (String(error.message || '').includes('no such table: client_notifications')) {
+      return res.status(400).json({
+        message: 'Client notifications table is missing. Run database migrations first.'
+      });
+    }
+    return res.status(500).json({ message: 'Failed to send client notification', error: error.message });
+  }
+}
+
+async function listClientNotifications(req, res) {
+  try {
+    const pagination = sanitizePagination(req.query);
+    const query = db('client_notifications as n')
+      .join('client_users as cu', 'cu.id', 'n.recipient_client_id')
+      .leftJoin('users as u', 'u.id', 'n.sent_by_user_id')
+      .select(
+        'n.id',
+        'n.recipient_client_id',
+        'n.title',
+        'n.message',
+        'n.sent_via_sms',
+        'n.sms_status',
+        'n.is_read',
+        'n.read_at',
+        'n.created_at',
+        'cu.full_name as recipient_name',
+        'cu.phone as recipient_phone',
+        'u.full_name as sent_by_name'
+      );
+
+    if (req.query.recipient_client_id) {
+      query.where('n.recipient_client_id', Number(req.query.recipient_client_id));
+    }
+
+    const countQuery = query.clone().clearSelect().count({ count: '*' }).first();
+    const rowsQuery = query
+      .clone()
+      .orderBy('n.created_at', 'desc')
+      .limit(pagination.pageSize)
+      .offset(pagination.offset);
+
+    const [countRow, rows] = await Promise.all([countQuery, rowsQuery]);
+
+    return res.json({
+      data: rows,
+      meta: {
+        page: pagination.page,
+        pageSize: pagination.pageSize,
+        total: Number(countRow.count || 0)
+      }
+    });
+  } catch (error) {
+    if (String(error.message || '').includes('no such table: client_notifications')) {
+      return res.status(400).json({
+        message: 'Client notifications table is missing. Run database migrations first.'
+      });
+    }
+    return res.status(500).json({ message: 'Failed to list client notifications', error: error.message });
   }
 }
 
@@ -538,6 +1138,12 @@ module.exports = {
   createUser,
   updateUser,
   deactivateUser,
+  listClientUsers,
+  setClientUserSuspension,
+  deleteClientUser,
+  getClientUserDetails,
+  sendClientNotification,
+  listClientNotifications,
   listDeletedBackups,
   getDeletedBackup,
   restoreDeletedBackup,

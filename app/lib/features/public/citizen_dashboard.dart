@@ -121,6 +121,12 @@ class _CitizenDashboardState extends State<CitizenDashboard> {
         page: const _CitizenChatsPage(),
       ),
       _NavItem(
+        icon: Icons.notifications_none,
+        activeIcon: Icons.notifications,
+        label: 'Notices',
+        page: const _CitizenNotificationsPage(),
+      ),
+      _NavItem(
         icon: Icons.person_outline,
         activeIcon: Icons.person,
         label: 'Profile',
@@ -1168,6 +1174,7 @@ class _CitizenMyItemsPageState extends State<_CitizenMyItemsPage> {
                               return _ItemCard(
                                 item: _items[i],
                                 onChat: () => _openChat(_items[i]),
+                                onReviewClaims: () => _reviewClaims(_items[i]),
                                 onEdit: () => _editItem(_items[i]),
                                 onDelete: _canDelete(st)
                                     ? () => _delete(_items[i]['id'] as int)
@@ -1226,6 +1233,289 @@ class _CitizenMyItemsPageState extends State<_CitizenMyItemsPage> {
           backgroundColor: AppColors.danger,
         ));
       }
+    }
+  }
+
+  Future<void> _reviewClaims(Map<String, dynamic> item) async {
+    final itemId = item['id'] as int;
+    final itemTitle = (item['title'] as String?)?.trim().isNotEmpty == true
+        ? item['title'] as String
+        : 'Item';
+    var claims = <Map<String, dynamic>>[];
+    var loading = true;
+    var busyClaimId = -1;
+    String? error;
+    var initialized = false;
+
+    Future<void> loadClaims(StateSetter setDialogState) async {
+      setDialogState(() {
+        loading = true;
+        error = null;
+      });
+      try {
+        final api = context.read<ApiService>();
+        final token = getClientAuth(api).clientToken;
+        final res = await api.client.get<List<dynamic>>(
+          '/client/items/$itemId/claims',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+        claims = (res.data ?? [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      } on DioException catch (e) {
+        error = e.response?.data is Map
+            ? e.response!.data['message']?.toString() ?? 'Failed to load claims'
+            : 'Failed to load claims';
+      } finally {
+        setDialogState(() => loading = false);
+      }
+    }
+
+    Future<void> actOnClaim(
+      StateSetter setDialogState, {
+      required int claimId,
+      required String action,
+    }) async {
+      setDialogState(() {
+        busyClaimId = claimId;
+        error = null;
+      });
+      try {
+        final api = context.read<ApiService>();
+        final token = getClientAuth(api).clientToken;
+        await api.client.patch<dynamic>(
+          '/client/items/$itemId/claims/$claimId/$action',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+        await loadClaims(setDialogState);
+        await _load();
+      } on DioException catch (e) {
+        setDialogState(() {
+          error = e.response?.data is Map
+              ? e.response!.data['message']?.toString() ?? 'Failed to update claim'
+              : 'Failed to update claim';
+        });
+      } finally {
+        setDialogState(() => busyClaimId = -1);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            if (!initialized) {
+              initialized = true;
+              loadClaims(setDialogState);
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Text(
+                'Claim Review: $itemTitle',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+              ),
+              content: SizedBox(
+                width: 560,
+                height: 440,
+                child: loading
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CircularProgressIndicator(color: AppColors.primary),
+                        ),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.max,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            claims.isEmpty
+                                ? 'No claimants yet.'
+                                : '${claims.length} claimant(s) submitted ownership details.',
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: claims.isEmpty
+                                ? const SizedBox.shrink()
+                                : ListView.builder(
+                                    shrinkWrap: true,
+                                    itemCount: claims.length,
+                                    itemBuilder: (ctx, index) {
+                                      final claim = claims[index];
+                                      final proofRaw = claim['proof_answers'];
+                                      final proof = proofRaw is Map
+                                          ? Map<String, dynamic>.from(proofRaw)
+                                          : <String, dynamic>{};
+                                      final status = (claim['status'] as String? ?? '').toUpperCase();
+                                      final claimId = claim['id'] as int;
+                                      final isBusy = busyClaimId == claimId;
+                                      final createdAt = claim['created_at']?.toString() ?? '';
+                                      final appearance = proof['item_appearance']?.toString() ??
+                                          proof['details']?.toString() ??
+                                          '';
+                                      final lostLocation = proof['lost_location']?.toString() ?? '';
+                                      final colors = proof['item_colors']?.toString() ?? '';
+                                      final evidence = proof['ownership_evidence']?.toString() ?? '';
+                                      final extra = proof['extra_notes']?.toString() ?? '';
+
+                                      return Container(
+                                        margin: const EdgeInsets.only(bottom: 10),
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: AppColors.lightBlueFill),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    claim['claimer_name']?.toString() ?? 'Citizen',
+                                                    style: const TextStyle(
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppColors.textPrimary,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: _statusColor(status).withAlpha(20),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(color: _statusColor(status).withAlpha(80)),
+                                                  ),
+                                                  child: Text(
+                                                    _statusLabel(status),
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: _statusColor(status),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${claim['claimer_phone'] ?? ''} • ${_formatClaimTime(createdAt)}',
+                                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                            ),
+                                            if (appearance.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 8),
+                                              Text('Appearance: $appearance', style: const TextStyle(fontSize: 12.5)),
+                                            ],
+                                            if (lostLocation.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text('Lost from: $lostLocation', style: const TextStyle(fontSize: 12.5)),
+                                            ],
+                                            if (colors.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text('Colors: $colors', style: const TextStyle(fontSize: 12.5)),
+                                            ],
+                                            if (evidence.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text('Evidence: $evidence', style: const TextStyle(fontSize: 12.5)),
+                                            ],
+                                            if (extra.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text('Extra: $extra', style: const TextStyle(fontSize: 12.5)),
+                                            ],
+                                            const SizedBox(height: 10),
+                                            if (status == 'PENDING' || status == 'APPROVED')
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: OutlinedButton.icon(
+                                                      onPressed: isBusy
+                                                          ? null
+                                                          : () => actOnClaim(
+                                                                setDialogState,
+                                                                claimId: claimId,
+                                                                action: 'reject',
+                                                              ),
+                                                      icon: const Icon(Icons.close, size: 14),
+                                                      label: Text(
+                                                        status == 'APPROVED' ? 'Revoke' : 'Reject',
+                                                        style: const TextStyle(fontSize: 12),
+                                                      ),
+                                                      style: OutlinedButton.styleFrom(
+                                                        foregroundColor: AppColors.danger,
+                                                        side: const BorderSide(color: AppColors.danger),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: ElevatedButton.icon(
+                                                      onPressed: isBusy || status == 'APPROVED'
+                                                          ? null
+                                                          : () => actOnClaim(
+                                                                setDialogState,
+                                                                claimId: claimId,
+                                                                action: 'approve-chat',
+                                                              ),
+                                                      icon: isBusy
+                                                          ? const SizedBox(
+                                                              width: 12,
+                                                              height: 12,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                color: Colors.white,
+                                                              ),
+                                                            )
+                                                          : const Icon(Icons.chat, size: 14),
+                                                      label: Text(
+                                                        status == 'APPROVED'
+                                                            ? 'Chat Allowed'
+                                                            : 'Allow Chat',
+                                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                                      ),
+                                                      style: ElevatedButton.styleFrom(
+                                                        backgroundColor: AppColors.primary,
+                                                        foregroundColor: Colors.white,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                          if (error != null) ...[
+                            const SizedBox(height: 8),
+                            Text(error!, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                          ],
+                        ],
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _formatClaimTime(String iso) {
+    try {
+      final dt = DateTime.parse(iso).toLocal();
+      return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return iso;
     }
   }
 }
@@ -1304,7 +1594,7 @@ class _CitizenChatsPageState extends State<_CitizenChatsPage> {
         ),
         const SizedBox(height: 4),
         Text(
-          'People who have contacted you about items you found.',
+          'Active chats unlocked after you approve a claimant.',
           style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
         ),
         const SizedBox(height: 12),
@@ -1337,7 +1627,7 @@ class _CitizenChatsPageState extends State<_CitizenChatsPage> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'When someone claims an item you posted, they will contact you here.',
+                                'After you approve a claimant, your chat with them appears here.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
                               ),
@@ -1541,6 +1831,330 @@ class _ChatPreviewCard extends StatelessWidget {
     } catch (_) {
       return '';
     }
+  }
+}
+
+// ─── Notifications Page ───────────────────────────────────────────────────────
+
+class _CitizenNotificationsPage extends StatefulWidget {
+  const _CitizenNotificationsPage();
+
+  @override
+  State<_CitizenNotificationsPage> createState() =>
+      _CitizenNotificationsPageState();
+}
+
+class _CitizenNotificationsPageState extends State<_CitizenNotificationsPage> {
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _notifications = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final api = context.read<ApiService>();
+    final token = getClientAuth(api).clientToken;
+    if (token == null) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Please sign in again to load notifications.';
+          _notifications = const [];
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final res = await api.client.get<Map<String, dynamic>>(
+        '/client/notifications',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final rows = (res.data?['data'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList();
+      if (mounted) {
+        setState(() {
+          _notifications = rows;
+          _loading = false;
+        });
+      }
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load notifications')
+          : 'Failed to load notifications';
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = msg.toString();
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Failed to load notifications';
+        });
+      }
+    }
+  }
+
+  Future<void> _markOneAsRead(int notificationId) async {
+    final api = context.read<ApiService>();
+    final token = getClientAuth(api).clientToken;
+    if (token == null) return;
+
+    try {
+      await api.client.patch<Map<String, dynamic>>(
+        '/client/notifications/$notificationId/read',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      if (!mounted) return;
+      setState(() {
+        _notifications = _notifications.map((row) {
+          if (row['id'] == notificationId) {
+            return {
+              ...row,
+              'is_read': true,
+              'read_at': DateTime.now().toIso8601String(),
+            };
+          }
+          return row;
+        }).toList();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _markAllAsRead() async {
+    final api = context.read<ApiService>();
+    final token = getClientAuth(api).clientToken;
+    if (token == null) return;
+
+    try {
+      await api.client.patch<Map<String, dynamic>>(
+        '/client/notifications/read-all',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      if (!mounted) return;
+      setState(() {
+        _notifications = _notifications
+            .map((row) => {
+                  ...row,
+                  'is_read': true,
+                  'read_at':
+                      row['read_at'] ?? DateTime.now().toIso8601String(),
+                })
+            .toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('All notifications marked as read.')),
+      );
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to update notifications')
+          : 'Failed to update notifications';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg.toString())),
+        );
+      }
+    }
+  }
+
+  String _timeLabel(String? rawIso) {
+    if (rawIso == null || rawIso.isEmpty) return '-';
+    final dt = DateTime.tryParse(rawIso);
+    if (dt == null) return rawIso;
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final diff = now.difference(local);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${local.day}/${local.month}/${local.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unreadCount = _notifications
+        .where((row) => !(row['is_read'] == true || row['is_read'] == 1))
+        .length;
+
+    if (_loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!, style: const TextStyle(color: AppColors.danger)),
+            const SizedBox(height: 8),
+            TextButton(onPressed: _load, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Notifications',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            if (unreadCount > 0)
+              OutlinedButton.icon(
+                onPressed: _markAllAsRead,
+                icon: const Icon(Icons.done_all, size: 16),
+                label: Text('Mark All Read ($unreadCount)'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary),
+                ),
+              ),
+            const SizedBox(width: 8),
+            IconButton(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 18),
+              tooltip: 'Refresh',
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: _notifications.isEmpty
+                ? ListView(
+                    children: const [
+                      SizedBox(height: 60),
+                      Center(
+                        child: Text(
+                          'No notifications yet.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    itemCount: _notifications.length,
+                    itemBuilder: (context, index) {
+                      final row = _notifications[index];
+                      final isRead =
+                          row['is_read'] == true || row['is_read'] == 1;
+                      final title = '${row['title'] ?? 'Admin Notice'}';
+                      final message = '${row['message'] ?? ''}';
+                      final sentBy = '${row['sent_by_name'] ?? 'Admin'}';
+                      final sentAt = _timeLabel(row['created_at']?.toString());
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isRead
+                                ? Colors.grey.shade300
+                                : AppColors.primary.withAlpha(90),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withAlpha(10),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: isRead
+                                          ? AppColors.textPrimary
+                                          : AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                                if (!isRead)
+                                  const Icon(
+                                    Icons.fiber_manual_record,
+                                    color: AppColors.primary,
+                                    size: 10,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              message,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textPrimary,
+                                height: 1.45,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'From: $sentBy • $sentAt',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (!isRead)
+                                  TextButton(
+                                    onPressed: () {
+                                      final notificationId =
+                                          (row['id'] as num?)?.toInt();
+                                      if (notificationId != null) {
+                                        _markOneAsRead(notificationId);
+                                      }
+                                    },
+                                    child: const Text('Mark read'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -1771,6 +2385,7 @@ class _ItemCard extends StatelessWidget {
   const _ItemCard({
     required this.item,
     required this.onChat,
+    this.onReviewClaims,
     this.onEdit,
     this.onDelete,
     this.onRelease,
@@ -1779,6 +2394,7 @@ class _ItemCard extends StatelessWidget {
 
   final Map<String, dynamic> item;
   final VoidCallback onChat;
+  final VoidCallback? onReviewClaims;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onRelease;
@@ -1951,8 +2567,66 @@ class _ItemCard extends StatelessWidget {
   }
 
   Widget _buildActions(String status) {
-    // UNMATCHED or NOTIFIED — nobody has claimed yet (NOTIFIED is a legacy staff status)
-    if (status == 'UNMATCHED' || status == 'NOTIFIED') {
+    final pendingClaims = (item['pending_claim_count'] as num?)?.toInt() ?? 0;
+
+    // Waiting/review states where host should still process claimant submissions.
+    if (status == 'UNMATCHED' ||
+        status == 'NOTIFIED' ||
+        status == 'MATCHED' ||
+        status == 'ESCALATED' ||
+        status == 'VERIFIED') {
+      if (pendingClaims > 0) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withAlpha(20),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.accent.withAlpha(80)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.fact_check_outlined, size: 15, color: AppColors.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '$pendingClaims claim${pendingClaims == 1 ? '' : 's'} waiting for your review',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onReviewClaims,
+                icon: const Icon(Icons.rule_folder_outlined, size: 14),
+                label: const Text(
+                  'Review Claimants',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1972,7 +2646,7 @@ class _ItemCard extends StatelessWidget {
       );
     }
 
-    // CLAIM_SUBMITTED — someone messaged, finder decides to release or chat
+    // CLAIM_SUBMITTED — host approved one claimer for chat
     if (status == 'CLAIM_SUBMITTED') {
       final claimerName = item['claimer_name'] as String?;
       final claimerPhone = item['claimer_phone'] as String?;
@@ -2007,12 +2681,29 @@ class _ItemCard extends StatelessWidget {
                   const SizedBox(height: 6),
                 ],
                 const Text(
-                  'Chat with them, verify they are the owner, then tap "Release for Pickup" when ready.',
+                  'You approved this claimant for chat. Verify ownership and release only when satisfied.',
                   style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.textPrimary),
                 ),
               ],
             ),
           ),
+          if (pendingClaims > 0) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: onReviewClaims,
+              icon: const Icon(Icons.rule_folder_outlined, size: 14),
+              label: Text(
+                'Review Other Claims ($pendingClaims)',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [

@@ -185,6 +185,16 @@ async function login(req, res) {
       return res.status(401).json({ message: 'Invalid email or phone number or password' });
     }
 
+    if (client.is_suspended === true || client.is_suspended === 1 || client.suspended_at) {
+      const reason = String(client.suspended_reason || '').trim();
+      return res.status(403).json({
+        message: reason.length > 0
+          ? `Your account is suspended. Reason: ${reason}`
+          : 'Your account is suspended. Please contact support.',
+        suspended: true
+      });
+    }
+
     const valid = await bcrypt.compare(password, client.password_hash);
     if (!valid) {
       return res.status(401).json({ message: 'Invalid email or phone number or password' });
@@ -360,6 +370,12 @@ async function getMe(req, res) {
     const client = await db('client_users').where({ id: req.user.id }).first();
     if (!client) {
       return res.status(404).json({ message: 'Account not found' });
+    }
+    if (client.is_suspended === true || client.is_suspended === 1 || client.suspended_at) {
+      return res.status(403).json({
+        message: 'Your account is suspended. Please contact support.',
+        suspended: true
+      });
     }
     return res.json({
       id: client.id,

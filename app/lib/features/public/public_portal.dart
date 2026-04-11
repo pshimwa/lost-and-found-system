@@ -2442,11 +2442,18 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   final _phoneCtrl = TextEditingController();
   final _documentCtrl = TextEditingController();
   final _proofCtrl = TextEditingController();
+  final _appearanceCtrl = TextEditingController();
+  final _lostLocationCtrl = TextEditingController();
+  final _colorsCtrl = TextEditingController();
+  final _evidenceCtrl = TextEditingController();
+  final _extraNotesCtrl = TextEditingController();
   final _passportExpiryCtrl = TextEditingController();
   final _bankAccountCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   bool _busy = false;
+  bool _citizenClaimLoading = false;
   int? _claimId;
+  String? _citizenClaimStatus;
   String? _errorMsg;
   String? _nextStatus;
   final Set<String> _drivingCategories = {};
@@ -2472,6 +2479,9 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     }
     return null;
   }
+
+  bool get _isCitizenHostedGeneralCase =>
+      !_isSensitive && widget.item['posted_by_client_id'] != null;
 
   RegistryCollectionRules get _collectionRules =>
       RegistryCollectionRules.fromCollection(
@@ -2557,11 +2567,105 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncClaimantIdentityFromSession();
+      _loadCitizenClaimStatus();
+    });
+  }
+
+  void _syncClaimantIdentityFromSession() {
+    if (!_isCitizenHostedGeneralCase) return;
+    final clientAuth = getClientAuth(context.read<ApiService>());
+    final user = clientAuth.clientUser;
+    final fullName = user?['full_name']?.toString() ?? '';
+    final phone = user?['phone']?.toString() ?? '';
+    if (_nameCtrl.text.trim().isEmpty && fullName.trim().isNotEmpty) {
+      _nameCtrl.text = fullName.trim();
+    }
+    if (_phoneCtrl.text.trim().isEmpty && phone.trim().isNotEmpty) {
+      _phoneCtrl.text = phone.trim();
+    }
+  }
+
+  Future<void> _loadCitizenClaimStatus() async {
+    if (!_isCitizenHostedGeneralCase || !mounted) return;
+    final api = context.read<ApiService>();
+    final clientAuth = getClientAuth(api);
+
+    if (!clientAuth.isLoggedIn || clientAuth.clientToken == null) {
+      if (mounted) {
+        setState(() {
+          _citizenClaimLoading = false;
+          _citizenClaimStatus = null;
+        });
+      }
+      return;
+    }
+
+    setState(() => _citizenClaimLoading = true);
+    try {
+      final res = await api.client.get<Map<String, dynamic>>(
+        '/client/cases/${widget.item['id']}/my-claim',
+        options: Options(
+          headers: {'Authorization': 'Bearer ${clientAuth.clientToken}'},
+        ),
+      );
+      final claim = res.data?['claim'];
+      if (!mounted) return;
+      if (claim is Map) {
+        setState(() {
+          _claimId = claim['id'] as int?;
+          _citizenClaimStatus = claim['status']?.toString().toUpperCase();
+        });
+      } else {
+        setState(() {
+          _claimId = null;
+          _citizenClaimStatus = null;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _claimId = null;
+        _citizenClaimStatus = null;
+      });
+    } finally {
+      if (mounted) setState(() => _citizenClaimLoading = false);
+    }
+  }
+
+  Future<bool> _ensureCitizenLogin() async {
+    final api = context.read<ApiService>();
+    final clientAuth = getClientAuth(api);
+    if (clientAuth.isLoggedIn) return true;
+    final loggedIn = await showClientAuthDialog(
+      context,
+      message: 'Log in to claim and chat about this item.',
+    );
+    if (!loggedIn || !mounted) return false;
+    _syncClaimantIdentityFromSession();
+    await _loadCitizenClaimStatus();
+    return true;
+  }
+
+  void _goToClaimStep() {
+    _syncClaimantIdentityFromSession();
+    setState(() => _step = 1);
+  }
+
+  @override
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _documentCtrl.dispose();
     _proofCtrl.dispose();
+    _appearanceCtrl.dispose();
+    _lostLocationCtrl.dispose();
+    _colorsCtrl.dispose();
+    _evidenceCtrl.dispose();
+    _extraNotesCtrl.dispose();
     _passportExpiryCtrl.dispose();
     _bankAccountCtrl.dispose();
     _otpCtrl.dispose();
@@ -2569,6 +2673,11 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   Future<void> _submitClaim() async {
+    if (_isCitizenHostedGeneralCase) {
+      await _submitCitizenHostedClaim();
+      return;
+    }
+
     setState(() => _errorMsg = null);
     if (_nameCtrl.text.trim().isEmpty) {
       setState(() => _errorMsg = 'Name is required.');
@@ -2630,6 +2739,106 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _submitCitizenHostedClaim() async {
+    setState(() => _errorMsg = null);
+
+    final loggedIn = await _ensureCitizenLogin();
+    if (!loggedIn || !mounted) return;
+
+    if (_nameCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Name is required.');
+      return;
+    }
+    if (_phoneCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Phone is required.');
+      return;
+    }
+    if (_appearanceCtrl.text.trim().isEmpty ||
+        _lostLocationCtrl.text.trim().isEmpty ||
+        _colorsCtrl.text.trim().isEmpty ||
+        _evidenceCtrl.text.trim().isEmpty) {
+      setState(
+        () => _errorMsg =
+            'Please describe appearance, where you lost it, colors, and ownership evidence.',
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final api = context.read<ApiService>();
+      final clientAuth = getClientAuth(api);
+      final res = await api.client.post<Map<String, dynamic>>(
+        '/client/cases/${widget.item['id']}/claim',
+        data: {
+          'claimer_name': _nameCtrl.text.trim(),
+          'claimer_phone': _phoneCtrl.text.trim(),
+          'proof_answers': {
+            'item_appearance': _appearanceCtrl.text.trim(),
+            'lost_location': _lostLocationCtrl.text.trim(),
+            'item_colors': _colorsCtrl.text.trim(),
+            'ownership_evidence': _evidenceCtrl.text.trim(),
+            if (_extraNotesCtrl.text.trim().isNotEmpty)
+              'extra_notes': _extraNotesCtrl.text.trim(),
+          },
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer ${clientAuth.clientToken}'},
+        ),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _claimId = res.data?['claim_id'] as int?;
+        _citizenClaimStatus = (res.data?['claim_status']?.toString() ?? 'PENDING')
+            .toUpperCase();
+        _nextStatus = 'CLAIM_REVIEW_PENDING';
+        _step = _finalStepIndex;
+      });
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Claim failed')
+          : 'Claim failed';
+      if (mounted) setState(() => _errorMsg = msg.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openCitizenChatFromDialog() async {
+    final api = context.read<ApiService>();
+    final clientAuth = getClientAuth(api);
+    if (!clientAuth.isLoggedIn) {
+      if (!mounted) return;
+      final loggedIn = await showClientAuthDialog(
+        context,
+        message: 'Log in to open the chat with this finder.',
+      );
+      if (!loggedIn || !mounted) return;
+    }
+
+    final caseId = widget.item['id'] as int;
+    final title =
+        (widget.item['title']?.toString().trim().isNotEmpty ?? false)
+            ? widget.item['title'].toString()
+            : (widget.item['item_type']?.toString() ?? 'Item');
+    final holderLoc = widget.item['holder_location_text'] as String?;
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    if (mounted) {
+      Navigator.pop(context);
+    }
+    await Future<void>.delayed(Duration.zero);
+    if (!rootContext.mounted) return;
+    await showFloatingChatWindow(
+      rootContext,
+      caseId: caseId,
+      caseTitle: title,
+      holderLocationText: holderLoc,
+      isMyItem: false,
+      initialCaseStatus: widget.item['status'] as String?,
+    );
   }
 
   Future<void> _verifyOtp() async {
@@ -2718,7 +2927,9 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   Widget _buildStepIndicator() {
-    final steps = _requiresOtp
+    final steps = _isCitizenHostedGeneralCase
+        ? const ['Case Details', 'Claim Form', 'Claim Status']
+        : _requiresOtp
         ? [
             s['claimDialog_title']!,
             s['claimForm_title']!,
@@ -2904,7 +3115,11 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
     final isCitizenPosted = widget.item['posted_by_client_id'] != null;
 
     if (!_isSensitive && isCitizenPosted) {
-      // Non-sensitive item posted by a citizen — contact via chat
+      final claimStatus = (_citizenClaimStatus ?? '').toUpperCase();
+      final isApproved = claimStatus == 'APPROVED';
+      final isPending = claimStatus == 'PENDING';
+      final isRejected = claimStatus == 'REJECTED';
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2917,62 +3132,130 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.chat_bubble_outline, color: AppColors.primary, size: 18),
+                const Icon(Icons.fact_check_outlined, color: AppColors.primary, size: 18),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'This item is held by the person who found it. Log in and use the in-app chat to contact them and arrange a handover meeting.',
+                    'Claim first with clear ownership details. The finder reviews claimants and unlocks chat only for approved claims.',
                     style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.textPrimary),
                   ),
                 ),
               ],
             ),
           ),
+          if (_citizenClaimLoading) ...[
+            const SizedBox(height: 12),
+            const Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: () async {
-              final api = context.read<ApiService>();
-              final clientAuth = getClientAuth(api);
-              if (!clientAuth.isLoggedIn) {
-                if (!mounted) return;
-                final loggedIn = await showClientAuthDialog(
-                  context,
-                  message: 'Log in to contact the person who found this item.',
-                );
-                if (!loggedIn || !mounted) return;
-              }
-              final caseId = widget.item['id'] as int;
-              final title = (widget.item['title']?.toString().trim().isNotEmpty ?? false)
-                  ? widget.item['title'].toString()
-                  : (widget.item['item_type']?.toString() ?? 'Item');
-              final holderLoc = widget.item['holder_location_text'] as String?;
-              final rootContext = Navigator.of(context, rootNavigator: true).context;
-              if (mounted) {
-                Navigator.pop(context);
-              }
-              await Future<void>.delayed(Duration.zero);
-              if (!rootContext.mounted) return;
-              await showFloatingChatWindow(
-                rootContext,
-                caseId: caseId,
-                caseTitle: title,
-                holderLocationText: holderLoc,
-                isMyItem: false,
-                initialCaseStatus: widget.item['status'] as String?,
-              );
-            },
-            icon: const Icon(Icons.chat, size: 18),
-            label: Text(
-              s['contactFinder'] ?? 'Contact Finder via Chat',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          if (isApproved) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.success.withAlpha(18),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.success.withAlpha(90)),
+              ),
+              child: const Text(
+                'Your claim was approved. You can now chat with the finder.',
+                style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+              ),
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: _openCitizenChatFromDialog,
+              icon: const Icon(Icons.chat, size: 18),
+              label: const Text(
+                'Open Chat with Finder',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             ),
-          ),
+          ] else if (isPending) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withAlpha(22),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.accent.withAlpha(90)),
+              ),
+              child: const Text(
+                'Your claim is waiting for host review. Chat will unlock after approval.',
+                style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _loadCitizenClaimStatus,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Refresh Claim Status'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ] else if (isRejected) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withAlpha(12),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.danger.withAlpha(90)),
+              ),
+              child: const Text(
+                'Your previous claim was rejected. You can submit a clearer claim.',
+                style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton(
+              onPressed: _goToClaimStep,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: const Color(0xFF1C2B36),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'Submit New Claim',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ] else ...[
+            ElevatedButton(
+              onPressed: () async {
+                final ready = await _ensureCitizenLogin();
+                if (!ready || !mounted) return;
+                _goToClaimStep();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: const Color(0xFF1C2B36),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text(
+                'Claim This Item',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ],
         ],
       );
     }
@@ -3005,7 +3288,7 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
           ),
         if (_isSensitive) const SizedBox(height: 12),
         ElevatedButton(
-          onPressed: () => setState(() => _step = 1),
+          onPressed: _goToClaimStep,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.accent,
             foregroundColor: const Color(0xFF1C2B36),
@@ -3022,14 +3305,16 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   Widget _buildStep1() {
-    final submitLabel = _requiresOtp
-        ? s['claimForm_submit']!
-        : s['submitClaim']!;
-    final claimHint = _requiresOtp
-        ? s['claimForm_hint']!
-        : (_isSensitive
-              ? s['claimForm_sensitiveHint']!
-              : (s['claimForm_hint_general'] ?? s['claimForm_hint']!));
+    final submitLabel = _isCitizenHostedGeneralCase
+        ? 'Submit Claim for Review'
+        : (_requiresOtp ? s['claimForm_submit']! : s['submitClaim']!);
+    final claimHint = _isCitizenHostedGeneralCase
+        ? 'Give enough detail so the finder can verify you before chat is unlocked.'
+        : (_requiresOtp
+              ? s['claimForm_hint']!
+              : (_isSensitive
+                    ? s['claimForm_sensitiveHint']!
+                    : (s['claimForm_hint_general'] ?? s['claimForm_hint']!)));
     final collectionRules = _collectionRules;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3040,7 +3325,55 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
         ),
         const SizedBox(height: 16),
         _field(s['claimForm_name']!, _nameCtrl),
-        if (!_isSensitive) ...[
+        if (_isCitizenHostedGeneralCase) ...[
+          const SizedBox(height: 12),
+          _field(s['claimForm_phone']!, _phoneCtrl, type: TextInputType.phone),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _appearanceCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'How did the item look?',
+              hintText: 'Shape, brand, size, special marks',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _lostLocationCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Where did you lose it?',
+              hintText: 'District, sector, road, place, date context',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _colorsCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Colors and visual details',
+              hintText: 'Main color, secondary color, patterns',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _evidenceCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Ownership evidence',
+              hintText: 'What only the true owner should know',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _extraNotesCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'More details (optional)',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ] else if (!_isSensitive) ...[
           const SizedBox(height: 12),
           _field(s['claimForm_phone']!, _phoneCtrl, type: TextInputType.phone),
           const SizedBox(height: 12),
@@ -3210,6 +3543,77 @@ class _CaseDetailsDialogState extends State<_CaseDetailsDialog> {
   }
 
   Widget _buildStep3() {
+    if (_isCitizenHostedGeneralCase) {
+      final status = (_citizenClaimStatus ?? '').toUpperCase();
+      final approved = status == 'APPROVED';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Icon(
+              approved ? Icons.chat_bubble_outline : Icons.hourglass_top,
+              color: approved ? AppColors.success : AppColors.accent,
+              size: 72,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              approved ? 'Claim Approved' : 'Claim Submitted',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: approved ? AppColors.success : AppColors.primary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            approved
+                ? 'The finder approved your claim. You can now continue in chat for verification and handover planning.'
+                : 'Your claim details were sent to the finder. They will review your description and approve chat if your claim is credible.',
+            style: TextStyle(color: Colors.grey[700], height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          if (approved) ...[
+            ElevatedButton.icon(
+              onPressed: _openCitizenChatFromDialog,
+              icon: const Icon(Icons.chat, size: 18),
+              label: const Text('Open Chat with Finder'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else ...[
+            OutlinedButton.icon(
+              onPressed: _loadCitizenClaimStatus,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Refresh Claim Status'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            child: Text(s['done']!),
+          ),
+        ],
+      );
+    }
+
     final isEscalated = _nextStatus == 'ESCALATED';
     final isPickupReady = _nextStatus == 'READY_FOR_PICKUP';
     final pickup = widget.item['pickup_point_name'] ?? 'Assigned service desk';

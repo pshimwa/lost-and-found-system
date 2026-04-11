@@ -5774,6 +5774,8 @@ class _UserManagementPage extends StatefulWidget {
 class _UserManagementPageState extends State<_UserManagementPage> {
   bool _loading = true;
   List<Map<String, dynamic>> _users = const [];
+  List<Map<String, dynamic>> _citizens = const [];
+  String? _loadError;
 
   @override
   void initState() {
@@ -5782,18 +5784,44 @@ class _UserManagementPageState extends State<_UserManagementPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final res = await context
-        .read<AuthController>()
-        .apiService
-        .client
-        .get<Map<String, dynamic>>('/admin/users');
     setState(() {
-      _users = ((res.data?['data'] ?? []) as List)
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
-      _loading = false;
+      _loading = true;
+      _loadError = null;
     });
+    try {
+      final api = context.read<AuthController>().apiService.client;
+      final results = await Future.wait([
+        api.get<Map<String, dynamic>>('/admin/users'),
+        api.get<Map<String, dynamic>>('/admin/client-users'),
+      ]);
+      final usersRes = results[0];
+      final citizensRes = results[1];
+      if (!mounted) return;
+      setState(() {
+        _users = ((usersRes.data?['data'] ?? []) as List)
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+        _citizens = ((citizensRes.data?['data'] ?? []) as List)
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
+        _loading = false;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load user data')
+          : 'Failed to load user data';
+      setState(() {
+        _loading = false;
+        _loadError = msg.toString();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Failed to load user data';
+      });
+    }
   }
 
   String _userDateTimeLabel(String? rawDate) {
@@ -5806,6 +5834,223 @@ class _UserManagementPageState extends State<_UserManagementPage> {
     final time =
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
+  }
+
+  List<Map<String, dynamic>> _asMapList(dynamic value) {
+    if (value is! List) {
+      return const [];
+    }
+    return value
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
+  }
+
+  String _meetingLocationLabel(Map<String, dynamic> row) {
+    final label = '${row['latest_meeting_label'] ?? ''}'.trim();
+    final lat = row['latest_meeting_lat'];
+    final lng = row['latest_meeting_lng'];
+    final hasCoords = lat != null && lng != null;
+
+    if (label.isNotEmpty && hasCoords) {
+      return '$label ($lat, $lng)';
+    }
+    if (label.isNotEmpty) {
+      return label;
+    }
+    if (hasCoords) {
+      return '$lat, $lng';
+    }
+    return '-';
+  }
+
+  String _proofSummary(dynamic rawProof) {
+    Map<String, dynamic> proof = const {};
+    if (rawProof is Map<String, dynamic>) {
+      proof = rawProof;
+    } else if (rawProof is Map) {
+      proof = Map<String, dynamic>.from(rawProof);
+    }
+    if (proof.isEmpty) {
+      return '-';
+    }
+
+    final entries = proof.entries
+        .where((entry) => '${entry.value}'.trim().isNotEmpty)
+        .take(3)
+        .map((entry) {
+      final key = entry.key.replaceAll('_', ' ');
+      return '$key: ${entry.value}';
+    }).toList();
+
+    if (entries.isEmpty) {
+      return '-';
+    }
+    return entries.join(' | ');
+  }
+
+  Future<void> _showSendNotificationDialog({Map<String, dynamic>? citizen}) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final titleCtrl = TextEditingController(text: 'Admin Notice');
+    final messageCtrl = TextEditingController();
+    var toAll = citizen == null;
+    var sendSms = false;
+    var sending = false;
+    String? successMessage;
+
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setModalState) => AlertDialog(
+          title: Text(citizen == null ? 'Notify All Citizens' : 'Send Citizen Notification'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (citizen != null) ...[
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: toAll,
+                      title: const Text('Send to all citizens'),
+                      subtitle: Text(
+                        toAll
+                            ? 'This notice will be sent to every citizen account.'
+                            : 'This notice will only be sent to ${citizen['full_name'] ?? 'this citizen'}.',
+                      ),
+                      onChanged: sending
+                          ? null
+                          : (value) => setModalState(() => toAll = value),
+                    ),
+                    const SizedBox(height: 8),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightBlueFill,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'This will create an in-app notification for all citizens.',
+                        style: TextStyle(fontSize: 12.5, color: AppColors.primary),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: titleCtrl,
+                    enabled: !sending,
+                    maxLength: 120,
+                    decoration: InputDecoration(
+                      labelText: 'Title',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: messageCtrl,
+                    enabled: !sending,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: InputDecoration(
+                      labelText: 'Message',
+                      hintText: 'Safety advice, next steps, or a general announcement',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: sendSms,
+                    title: const Text('Also send SMS when phone is available'),
+                    onChanged: sending
+                        ? null
+                        : (value) => setModalState(() => sendSms = value == true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final title = titleCtrl.text.trim();
+                      final message = messageCtrl.text.trim();
+                      if (message.isEmpty) {
+                        ScaffoldMessenger.of(dialogContext).showSnackBar(
+                          const SnackBar(content: Text('Message cannot be empty.')),
+                        );
+                        return;
+                      }
+                      setModalState(() => sending = true);
+                      try {
+                        final res = await api.post<Map<String, dynamic>>(
+                          '/admin/client-notifications',
+                          data: {
+                            'title': title.isEmpty ? 'Admin Notice' : title,
+                            'message': message,
+                            'to_all': toAll,
+                            if (!toAll && citizen != null)
+                              'recipient_client_id': citizen['id'],
+                            'send_sms': sendSms,
+                          },
+                        );
+                        final count = res.data?['recipient_count'] ?? 0;
+                        successMessage = 'Notification sent to $count citizen account(s).';
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext, true);
+                        }
+                      } on DioException catch (e) {
+                        final msg = (e.response?.data is Map)
+                            ? (e.response!.data['message'] ?? 'Failed to send notification')
+                            : 'Failed to send notification';
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(content: Text(msg.toString())),
+                          );
+                        }
+                        if (dialogContext.mounted) {
+                          setModalState(() => sending = false);
+                        }
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              icon: sending
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.notifications_active_outlined, size: 16),
+              label: const Text('Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    titleCtrl.dispose();
+    messageCtrl.dispose();
+
+    if (sent == true && mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(successMessage ?? 'Notification sent.')),
+      );
+    }
   }
 
   Future<void> _showUserFormDialog({Map<String, dynamic>? user}) async {
@@ -6080,6 +6325,456 @@ class _UserManagementPageState extends State<_UserManagementPage> {
     }
   }
 
+  Future<void> _toggleCitizenSuspension(
+    Map<String, dynamic> citizen, {
+    required bool suspend,
+  }) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    String reason = '';
+
+    if (suspend) {
+      final reasonCtrl = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Suspend Citizen Account'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Suspend ${citizen['full_name'] ?? 'this account'}?',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: reasonCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Reason (optional)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Suspend'),
+            ),
+          ],
+        ),
+      );
+      reason = reasonCtrl.text.trim();
+      reasonCtrl.dispose();
+      if (confirmed != true) return;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Unsuspend Citizen Account'),
+          content: Text('Allow ${citizen['full_name'] ?? 'this account'} to log in again?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Unsuspend'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+
+    try {
+      await api.patch(
+        '/admin/client-users/${citizen['id']}/suspension',
+        data: {
+          'suspended': suspend,
+          if (suspend && reason.isNotEmpty) 'reason': reason,
+        },
+      );
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            suspend
+                ? '${citizen['full_name'] ?? 'Citizen'} suspended.'
+                : '${citizen['full_name'] ?? 'Citizen'} unsuspended.',
+          ),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Update failed')
+          : 'Update failed';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _deleteCitizen(Map<String, dynamic> citizen) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Citizen Account'),
+        content: Text(
+          '${citizen['full_name'] ?? 'This citizen'} will be permanently removed from the database.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await api.delete('/admin/client-users/${citizen['id']}');
+      await _load();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${citizen['full_name'] ?? 'Citizen'} deleted.'),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Delete failed')
+          : 'Delete failed';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+    }
+  }
+
+  Future<void> _showCitizenDetails(Map<String, dynamic> citizen) async {
+    final api = context.read<AuthController>().apiService.client;
+    final messenger = ScaffoldMessenger.of(context);
+    Map<String, dynamic> detailClient = Map<String, dynamic>.from(citizen);
+    var postedItems = <Map<String, dynamic>>[];
+    var claimedItems = <Map<String, dynamic>>[];
+    var notifications = <Map<String, dynamic>>[];
+
+    try {
+      final res = await api.get<Map<String, dynamic>>('/admin/client-users/${citizen['id']}');
+      final payload = res.data ?? const <String, dynamic>{};
+      final loadedClient = payload['client'];
+      if (loadedClient is Map) {
+        detailClient = Map<String, dynamic>.from(loadedClient);
+      }
+      postedItems = _asMapList(payload['posted_items']);
+      claimedItems = _asMapList(payload['claimed_items']);
+      notifications = _asMapList(payload['notifications']);
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map)
+          ? (e.response!.data['message'] ?? 'Failed to load citizen details')
+          : 'Failed to load citizen details';
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
+      return;
+    }
+
+    final isSuspended =
+        detailClient['is_suspended'] == true || detailClient['is_suspended'] == 1;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${detailClient['full_name'] ?? 'Citizen'}'),
+        content: SizedBox(
+          width: 760,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _statTile('Full Name', '${detailClient['full_name'] ?? '-'}'),
+                _statTile('Phone', '${detailClient['phone'] ?? '-'}'),
+                _statTile('Email', '${detailClient['email'] ?? '-'}'),
+                _statTile('Status', isSuspended ? 'Suspended' : 'Active'),
+                _statTile('Citizen ID', '${detailClient['id'] ?? '-'}'),
+                _statTile(
+                  'Created',
+                  _userDateTimeLabel(detailClient['created_at']?.toString()),
+                ),
+                if (isSuspended) ...[
+                  _statTile(
+                    'Suspended At',
+                    _userDateTimeLabel(detailClient['suspended_at']?.toString()),
+                  ),
+                  _statTile(
+                    'Reason',
+                    '${detailClient['suspended_reason'] ?? '-'}',
+                  ),
+                ],
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  initiallyExpanded: postedItems.isNotEmpty,
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Posted Items (${postedItems.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Items hosted by this citizen and latest meeting location from chat.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  children: postedItems.isEmpty
+                      ? const [
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'No posted items found.',
+                                style: TextStyle(color: AppColors.secondary),
+                              ),
+                            ),
+                          ),
+                        ]
+                      : postedItems.map((item) {
+                          final approvedName = '${item['approved_claimer_name'] ?? ''}'.trim();
+                          final approvedPhone = '${item['approved_claimer_phone'] ?? ''}'.trim();
+                          final approvedLabel = approvedName.isEmpty
+                              ? '-'
+                              : '$approvedName${approvedPhone.isEmpty ? '' : ' • $approvedPhone'}';
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item['reference_code'] ?? '-'} • ${item['title'] ?? '-'}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                Text('Status: ${item['status'] ?? '-'}'),
+                                Text(
+                                  'Hosted by: ${detailClient['full_name'] ?? '-'}',
+                                ),
+                                Text(
+                                  'Claim approved for: $approvedLabel',
+                                ),
+                                Text(
+                                  'Handover location: ${item['holder_location_text'] ?? '-'}',
+                                ),
+                                Text(
+                                  'Latest chat meeting location: ${_meetingLocationLabel(item)}',
+                                ),
+                                Text(
+                                  'Latest location shared at: ${_userDateTimeLabel(item['latest_meeting_at']?.toString())}',
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                ),
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  initiallyExpanded: claimedItems.isNotEmpty,
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Claimed Items (${claimedItems.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Items this citizen claimed, including who hosted them and where meeting is planned.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  children: claimedItems.isEmpty
+                      ? const [
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'No claimed items found.',
+                                style: TextStyle(color: AppColors.secondary),
+                              ),
+                            ),
+                          ),
+                        ]
+                      : claimedItems.map((item) {
+                          final hostName = '${item['hosted_by_name'] ?? '-'}';
+                          final hostPhone = '${item['hosted_by_phone'] ?? ''}'.trim();
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item['reference_code'] ?? '-'} • ${item['title'] ?? '-'}',
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Claim status: ${item['claim_status'] ?? '-'} | Case status: ${item['case_status'] ?? '-'}',
+                                ),
+                                Text(
+                                  'Hosted by: $hostName${hostPhone.isEmpty ? '' : ' • $hostPhone'}',
+                                ),
+                                Text(
+                                  'Handover location: ${item['holder_location_text'] ?? '-'}',
+                                ),
+                                Text(
+                                  'Latest chat meeting location: ${_meetingLocationLabel(item)}',
+                                ),
+                                Text(
+                                  'Claim details: ${_proofSummary(item['proof_answers'])}',
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                ),
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  initiallyExpanded: notifications.isNotEmpty,
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Admin Notifications (${notifications.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Messages sent to this citizen (separate from chat).',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  children: notifications.isEmpty
+                      ? const [
+                          Padding(
+                            padding: EdgeInsets.only(bottom: 10),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'No admin notifications yet.',
+                                style: TextStyle(color: AppColors.secondary),
+                              ),
+                            ),
+                          ),
+                        ]
+                      : notifications.map((notification) {
+                          final title = '${notification['title'] ?? 'Admin Notice'}';
+                          final sentAt =
+                              _userDateTimeLabel(notification['created_at']?.toString());
+                          final isRead = notification['is_read'] == true ||
+                              notification['is_read'] == 1;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                Text('${notification['message'] ?? '-'}'),
+                                const SizedBox(height: 4),
+                                Text('Sent by: ${notification['sent_by_name'] ?? '-'}'),
+                                Text('Sent at: $sentAt'),
+                                Text('Read: ${isRead ? 'Yes' : 'No'}'),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'notify'),
+            icon: const Icon(Icons.notifications_active_outlined, size: 16),
+            label: const Text('Send Notice'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'delete'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            icon: const Icon(Icons.delete_forever, size: 16),
+            label: const Text('Delete'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, isSuspended ? 'unsuspend' : 'suspend'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isSuspended ? AppColors.primary : Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+            icon: Icon(isSuspended ? Icons.lock_open : Icons.block, size: 16),
+            label: Text(isSuspended ? 'Unsuspend' : 'Suspend'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'close'),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == 'suspend') {
+      await _toggleCitizenSuspension(detailClient, suspend: true);
+      return;
+    }
+    if (action == 'unsuspend') {
+      await _toggleCitizenSuspension(detailClient, suspend: false);
+      return;
+    }
+    if (action == 'notify') {
+      await _showSendNotificationDialog(citizen: detailClient);
+      return;
+    }
+    if (action == 'delete') {
+      await _deleteCitizen(detailClient);
+    }
+  }
+
   Future<void> _showUserDetails(Map<String, dynamic> user) async {
     final currentUserId = context.read<AuthController>().user?.id;
     final activeAdminCount = _users.where((entry) {
@@ -6174,6 +6869,9 @@ class _UserManagementPageState extends State<_UserManagementPage> {
         final userListHeight = compact
             ? 320.0
             : _adminViewportTableHeight(constraints, reservedHeight: 120);
+        final citizenListHeight = compact
+            ? 320.0
+            : _adminViewportTableHeight(constraints, reservedHeight: 120);
         final userList = _adminCard(
           title: 'All Users (${_users.length})',
           action: Row(
@@ -6237,7 +6935,100 @@ class _UserManagementPageState extends State<_UserManagementPage> {
                 ),
         );
 
-        return userList;
+        final citizenList = _adminCard(
+          title: 'Citizen Accounts (${_citizens.length})',
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => _showSendNotificationDialog(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.notifications_active_outlined, size: 16),
+                label: const Text('Notify All'),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+              ),
+            ],
+          ),
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : SizedBox(
+                  height: citizenListHeight,
+                  child: PortalDataTable(
+                    minWidth: 1040,
+                    columns: const [
+                      PortalTableColumn(label: 'Full Name'),
+                      PortalTableColumn(label: 'Phone'),
+                      PortalTableColumn(label: 'Email'),
+                      PortalTableColumn(label: 'Status'),
+                      PortalTableColumn(label: 'Suspended'),
+                      PortalTableColumn(label: 'Created'),
+                    ],
+                    rows: _citizens.map((c) {
+                      final isSuspended =
+                          c['is_suspended'] == true || c['is_suspended'] == 1;
+                      return PortalTableRow(
+                        onTap: () => _showCitizenDetails(c),
+                        cells: [
+                          Text(
+                            '${c['full_name'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text('${c['phone'] ?? '-'}'),
+                          Text(
+                            '${c['email'] ?? '-'}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(isSuspended ? 'Suspended' : 'Active'),
+                          Text(
+                            isSuspended
+                                ? _userDateTimeLabel(c['suspended_at']?.toString())
+                                : '-',
+                          ),
+                          Text(_userDateTimeLabel(c['created_at']?.toString())),
+                        ],
+                      );
+                    }).toList(),
+                    emptyLabel: 'No citizen accounts found.',
+                  ),
+                ),
+        );
+
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_loadError != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withAlpha(15),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.danger.withAlpha(80)),
+                  ),
+                  child: Text(
+                    _loadError!,
+                    style: const TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              userList,
+              const SizedBox(height: 14),
+              citizenList,
+            ],
+          ),
+        );
       },
     );
   }
